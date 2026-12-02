@@ -12,14 +12,14 @@ Status: `done-in-draft` = implemented in this draft; `in-progress`; `ready-for-a
 - **T-03 Runtime: run an email Trigger over a local folder, dedupe, emit Events, advance Cursor** [done-in-draft] Blocked by: T-02. Running the reference runtime twice over the same folder emits each Event once; adding one new message emits exactly one new Event; a failing fetch changes nothing.
 - **T-04 Sample privacy lint and CI workflow** [done-in-draft] Blocked by: T-01. A pull request containing a real-looking email address in a Sample fails automatically in CI.
 - **T-05 Seed collection of eight Triggers across Sources** [done-in-draft] Blocked by: T-02. Eight Triggers (status feed, GitHub release, recruiter, billing, parcel, flight, Nexus-style, absence) each with Positive and Negative Samples and honest Verification blocks.
-- **T-06 Gmail read-only adapter behind the Source seam** [ready-for-agent] Blocked by: T-03. The same email Triggers run against a real Gmail mailbox using read-only access, with history-id Cursor, with no change to Triggers.
+- **T-06 Gmail read-only adapter behind the Source seam** [done-in-draft: tested against a fake of the Gmail REST API only; never run against a real mailbox] Blocked by: T-03. The same email Triggers run against a real Gmail mailbox using read-only access, with history-id Cursor, with no change to Triggers.
 - **T-07 Outbox delivery: notify, command and wake-agent sinks** [ready-for-agent] Blocked by: T-03. Pending outbox rows are delivered to a chosen sink with retries, and a delivered row is never delivered twice by the reference runtime.
 
 ## Phase 2: health checks
 
 - **T-08 Match Rate and Drift detection over a window** [done-in-draft] Blocked by: T-02. Given recent Items, the drift checker says whether a Trigger's Match Rate fell below its baseline, and refuses to judge on too few Items.
 - **T-09 Health lifecycle state machine** [done-in-draft] Blocked by: T-08. Health moves only through legal transitions (healthy, suspect, repairing, candidate, probation, broken) as validated in the prototype.
-- **T-10 Runtime tracks per-window stats and applies adaptive polling** [in-progress] Blocked by: T-03, T-08. The runtime records per-run Prefilter-pass and match counts, calls the drift check after each run, and uses backoff with jitter between polls.
+- **T-10 Runtime tracks per-window stats and applies adaptive polling** [in-progress: per-run stats and the scheduler's adaptive polling exist; drift is not yet called after each run] Blocked by: T-03, T-08. The runtime records per-run Prefilter-pass and match counts, calls the drift check after each run, and uses backoff with jitter between polls.
 - **T-11 Tell the user: drift, silence and broken notices** [ready-for-agent] Blocked by: T-07, T-10. When a Trigger goes suspect or broken, the user gets one concise notice, not one per run.
 
 ## Phase 3: self-healing
@@ -36,7 +36,7 @@ Status: `done-in-draft` = implemented in this draft; `in-progress`; `ready-for-a
 
 ## Phase 5: more sources, absence and combination
 
-- **T-18 Feed adapter with polite live fetching** [in-progress] Blocked by: T-03. RSS/Atom Triggers run against a live URL honouring conditional requests and the polite interval.
+- **T-18 Feed adapter with polite live fetching** [done-in-draft: verified live on 2026-12-02, see docs/verification/2026-12-02.md] Blocked by: T-03. RSS/Atom Triggers run against a live URL honouring conditional requests and the polite interval.
 - **T-19 GitHub release and issue adapters** [ready-for-agent] Blocked by: T-03. GitHub Triggers run against the public API with conditional requests and no auth by default.
 - **T-20 Absence Triggers inside the runtime** [done-in-draft] Blocked by: T-03. The runtime evaluates Absence Triggers over the Event store on a schedule and emits one Event per overdue anchor, once.
 - **T-21 Combination Triggers** [done-in-draft] Blocked by: T-20. A Trigger can fire when specified other Triggers' Events line up within a window.

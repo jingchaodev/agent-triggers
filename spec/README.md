@@ -22,7 +22,7 @@ match_history: [...]               # retired Rule Versions, newest first, with r
 event: {type: recruiting.interview_invite, summary: 'text {extracted_or_item_field}', fields: [subject]}
 action: {kind: notify | skill, skill: name, prompt: '...', read_only: true, max_interruptions_per_day: 8}
 schedule: {interval: PT5M, jitter: 0.2, backoff_factor: 2, max_interval: PT1H}
-polite: {min_interval: PT1M}       # web Sources: floor for any polling
+polite: {min_interval: PT1M}       # web Sources: floor for any polling (the reference fetcher also enforces its own per-host spacing)
 health: {baseline_match_rate: 0.3, min_window_items: 8, drift_ratio: 0.4, confirm_windows: 2, max_attempts: 3, expected_silence: P14D}
 llm_gate: {classify: '...'}        # optional, for Consumers; not executed by the reference runtime
 samples: {public_sender_domains: [...], items: [{file, expect, provenance, why, fields, expect_by_version}]}
@@ -37,7 +37,7 @@ verification: {status: draft|verified|stale|broken, last_verified, verifier, evi
 | 2 | `email_message` | Mail sent to a mailbox the Consumer can read. Item fields: `from`, `from_addr`, `from_domain`, `to`, `subject`, `message_id`, `list_id`, `has_list_unsubscribe`, `in_reply_to`, `body`. |
 | 3 | `feed_item` | A whole RSS 2.0 or Atom feed, one Item per `<item>` / `<entry>`. Fields: `title`, `link`, `summary` (description, summary or content), `categories` (text or Atom `term`). Item id is the guid / Atom `id` (else the link); time is `pubDate` / `published` (else `updated`, else the observation time). Needs `url_template`. Optional `baseline_first_run: true` records the feed position on the first run and emits nothing. DOCTYPE and entity declarations are refused. |
 | 3 | `json_item` | One element of a JSON list API. Fields are the object's own keys; `id_field` and `time_field` name the id and time. |
-| 4 | `list_diff` | New ids on a list page that has no feed. Needs `url_template` and `item_regex` (named groups become Item fields; `id_group`, default `id`, names the row id). The Cursor is the set of ids ever seen (`max_ids`, default 1000), so removed rows never fire and returning rows are not new. `baseline_first_run` defaults to true. A page that matches no rows is a source error, never "everything was removed". |
+| 4 | `list_diff` | New ids on a list page that has no feed. Needs `url_template` and, in the default `format: regex`, `item_regex` (named groups become Item fields; `id_group`, default `id`, names the row id). With `format: json` the rows are the elements of a JSON list instead: `array_path` (dotted, default the document root) locates the list, `id_field` names the row id, and the whole object is the Item (nested values are reachable as `location.name`). The Cursor is the set of ids ever seen (`max_ids`, default 1000), so removed rows never fire and returning rows are not new. `baseline_first_run` defaults to true. A page that matches no rows is a source error, never "everything was removed". |
 | 5 | `content_hash` | Change of a page region. Needs `url_template`; `region_regex` (group 1 else whole match) limits the text; `ignore` is a list of regexes removed before hashing (timestamps, counters). Scripts, styles, tags, entities and whitespace are normalised away. Optional `number: {regex, group}` extracts a number. On change one Item has fields `changed`, `hash`, `previous_hash`, `text` (first 2000 characters), and, with `number`, `number`, `previous_number`, `number_delta`, `number_delta_pct`, so a rule such as `{field: number, op: lt, value: 100}` is a threshold. The Item id embeds the observation time, so flipping back to an earlier version is a new Event. The first run is a baseline. A region that stops matching is a source error. |
 | 6 | `browser` | Reserved. Least reliable. |
 | derived | `absence` | Observes Events, not a Source. `mode: anchor` (default): needs `anchor_event_type`, `expect_event_type`, `correlate_on`, `within`. `mode: heartbeat`: needs `expect_event_type` and `every`, optional `grace`; fires when no expected Event has been seen for `every + grace`, once per lapse (counting starts at the Trigger's first run if none was ever seen). Its `source` must be `derived`, and it has no `match` block. |
@@ -79,3 +79,8 @@ id equals the file name; directory equals `source`; every listed Sample exists a
 ## Versioning
 
 `spec_version: 1` is a draft. Breaking changes bump it and keep the old schema readable for at least one release.
+
+
+### Web triggers: `url_template` and `params`
+
+A web Trigger's `observe.url_template` may contain `{placeholders}` filled from `observe.params` (override per instance in the scheduler config or with `--param`). Values may not contain whitespace or control characters and the result must be an http or https URL. Shipped triggers default `params` to the public instance they were verified on; point them at your own. A consumer fetching these URLs should do so politely: identify itself, honour robots.txt, use conditional requests, space requests per host, and treat a CAPTCHA or bot-challenge page as a failure rather than something to defeat. The reference implementation is `runtime/triggerkit/http.py`.

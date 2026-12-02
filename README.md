@@ -6,9 +6,9 @@ Proactive agents need to be woken by things that happen in the world: a recruite
 
 This project is an open collection of **triggers**: small declarative YAML recipes that say how to observe a source, which observations count, and what event to emit. A trigger is not code. It is an observation method (email, RSS/Atom feed, JSON list, list-page id diff, page content hash, or an absence or combination over other events), a versioned set of match rules, an action binding (notify, or run a named skill: skills are the "how", triggers are the "when"), and verification metadata. Every trigger ships with positive samples it must fire on and negative near-misses it must not, so a bad rule cannot merge and a format change becomes a recorded rule version instead of silent blindness.
 
-The repo also holds a JSON Schema, a sample tester, a drift checker, and a deliberately thin Python + SQLite reference runtime that runs triggers end to end over local input (a folder of `.eml` files, a saved feed, a saved page; no real mailbox or network access): it parses, dedupes on (trigger, source, id), emits events and an outbox row, and advances a cursor in one transaction. Self-healing (regenerate a rule from unmatched mail, backtest it, swap it in, keep the old one for rollback) is specified and partly implemented (drift detection and the health state machine); the LLM repair step is a stub. No trigger has yet been verified against a live source.
+The repo also holds a JSON Schema, a sample tester, a drift checker, and a deliberately thin Python + SQLite reference runtime that runs triggers end to end over local input (a folder of `.eml` files, an `.mbox`, a saved feed or page), over the live web through a polite HTTP fetcher, or over your own Gmail through the read-only API: it parses, dedupes on (trigger, source, id), emits events and an outbox row, and advances a cursor in one transaction. A small scheduler polls every configured trigger on its own interval. Self-healing (regenerate a rule from unmatched mail, backtest it, swap it in, keep the old one for rollback) is specified and partly implemented (drift detection and the health state machine); the LLM repair step is a stub. Five triggers have been run against real public sources and are marked `verified` (see [docs/verification/2026-12-02.md](docs/verification/2026-12-02.md) for exactly what was observed and what was simulated); the email triggers stay `draft` because there is no public live source for a mailbox.
 
-**Status: open-source draft v0.2.** The collection holds 18 triggers (email, GitHub, status feed, web page, and derived absence and combination triggers). Live HTTP fetching, a Gmail adapter, and the LLM repair step are not implemented. All sample triggers are `draft`; contributions are welcome. Settled design decisions and remaining questions are in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md).
+**Status: open-source draft v0.3.** The collection holds 18 triggers (email, GitHub, status feed, web page, and derived absence and combination triggers): 5 `verified` against live public sources, 13 `draft`. Live fetching, the scheduler, and a Gmail adapter exist; the Gmail adapter has only been tested against a fake of the Gmail REST API, never against a real mailbox. The LLM repair step, outbox delivery sinks, IMAP and a browser method are not implemented. Contributions are welcome. Settled design decisions and remaining questions are in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md).
 
 
 ## Use from your agent
@@ -42,6 +42,58 @@ PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli run triggers/github/github
 PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli derive triggers/derived/backup-success-missing.yaml --db /tmp/state.sqlite
 ```
 
+## Live web sources
+
+`run --live` fetches the trigger's `observe.url_template` (fill `{placeholders}` with `--param key=value`; the shipped triggers default to the public instance they were verified on) and runs it once:
+
+```bash
+PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli run triggers/github/github-release-published.yaml \
+    --live --param owner=cli --param repo=cli --db /tmp/state.sqlite
+```
+
+All web access goes through one polite fetcher (`runtime/triggerkit/http.py`): a User-Agent that names this project, `robots.txt` honoured (cached 24 h, `Crawl-delay` respected), a minimum interval per host kept across restarts, conditional requests (`ETag` / `If-Modified-Since`, so an unchanged page costs a `304`), timeouts, a size cap, retries with exponential backoff and jitter on 5xx / 429 / network errors, and `Retry-After` honoured. A site that says no (robots, a CAPTCHA page, a long `Retry-After`) is never worked around: the run fails or is deferred and the scheduler retries later. Tests never touch the network (a mocked transport and a loopback server).
+
+## Scheduler
+
+```yaml
+# config.yaml  (relative paths resolve against this file)
+db: state.sqlite
+instances:
+  - trigger: triggers/github/github-advisory-critical-published.yaml     # web triggers poll live
+  - trigger: triggers/github/github-release-published.yaml
+    id: release-cli
+    params: {owner: cli, repo: cli}                                     # one trigger, several instances
+  - trigger: triggers/email/billing-payment-failed.yaml                 # email triggers need a source
+    source: {type: gmail, query: "category:updates", initial_after: P2D}
+  - trigger: triggers/derived/backup-success-missing.yaml               # derived triggers run after the sources
+```
+
+```bash
+PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli run --loop --config config.yaml            # until Ctrl-C / SIGTERM
+PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli run --loop --config config.yaml --once     # one pass, exit 1 if any instance errored
+```
+
+Each instance is polled on its trigger's `schedule` (adaptive back-off after empty runs, exponential back-off after failures, jitter). Due times and back-offs live in the SQLite file, so a restart neither polls early nor forgets a back-off. SIGINT/SIGTERM finish the instance in progress and exit cleanly. Events land in the `events` and `outbox` tables; delivery sinks (T-07) are not implemented, so read the outbox yourself or poll it from your agent.
+
+## Connect your own Gmail (read-only)
+
+The Gmail adapter uses the official Gmail API with **your own** OAuth client and the `gmail.readonly` scope; nothing is sent to anyone but Google, and credentials never go in this repository (the adapter refuses a credentials file that is group/world readable or sits inside an un-ignored git work tree, and refuses any token whose scopes go beyond read-only). It has so far only been tested against a fake of the REST API, so expect to report bugs.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable the **Gmail API**.
+2. Configure the OAuth consent screen (user type *External*) and add your own Google account as a **test user**.
+3. Create credentials, **OAuth client ID**, application type **Desktop app**, and download the JSON (`client_secret_....json`). Keep it outside this repository.
+4. On a machine with a browser (the consent flow uses a `127.0.0.1` loopback redirect with PKCE):
+   ```bash
+   mkdir -p ~/.config/agent-triggers && chmod 700 ~/.config/agent-triggers
+   PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli gmail-auth \
+       --client-secret ~/Downloads/client_secret_XXXX.json --out ~/.config/agent-triggers/gmail.json
+   ```
+   Open the printed URL, approve **read-only** access, and the file is written with mode 600.
+5. Point the runtime at it: `export TRIGGERKIT_GMAIL_CREDENTIALS=~/.config/agent-triggers/gmail.json` (or set `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN`).
+6. Add the email triggers you want to a config (see above) with `source: {type: gmail, query: ..., initial_after: P2D}` and start `run --loop --config config.yaml`. The first run lists the last two days matching the query; later runs use the Gmail history API (and fall back to a dated query if the history id has expired).
+
+Things to know: an app left in the *Testing* publishing status gets refresh tokens that **expire after 7 days** (re-run step 4), `gmail.readonly` is a Google *restricted* scope so publishing the app for other people needs Google's verification (not needed for your own test user), and changing your Google password revokes Gmail-scope refresh tokens ([Google's OAuth docs](https://developers.google.com/identity/protocols/oauth2#expiration)). Prefer no cloud setup? Export mail to a folder of `.eml` files or an `.mbox` and use `source: {type: eml|mbox, path: ...}`; the events are identical.
+
 ## Map
 
 | Path | What |
@@ -49,7 +101,8 @@ PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli derive triggers/derived/ba
 | `spec/` | JSON Schema and the format reference (`spec/README.md`) |
 | `triggers/<source>/` | the collection: `<id>.yaml` plus `<id>.samples/` |
 | `runtime/triggerkit/` | reference runtime and pure modules (match, sources, absence, combination, health, schedule) |
-| `tools/` | `sample_tester`, `drift_check` |
+| `tools/` | `sample_tester`, `drift_check`, `live_verify` (live checks on public sources; not run in CI) |
+| `docs/verification/` | what each live check observed, and what was simulated |
 | `tests/` | pytest, written test-first |
 | `GLOSSARY.md`, `docs/adr/` | domain language and decisions |
 | `docs/PRIOR_ART.md` | what exists and how this differs |

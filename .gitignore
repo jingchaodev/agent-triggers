@@ -4,3 +4,11 @@ __pycache__/
 .pytest_cache/
 *.sqlite
 *.db
+
+# credentials and local state must never be committed
+client_secret*.json
+*credentials*.json
+token*.json
+gmail.json
+*.sqlite
+*.sqlite-journal
