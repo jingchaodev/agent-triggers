@@ -1,0 +1,46 @@
+spec_version: 1
+id: cloud-status-incident-opened
+title: Cloud status page incident opened
+description: >-
+  Fires when an Atlassian-Statuspage-style RSS feed shows a new incident whose latest update is
+  Investigating or Identified. Resolved notices and scheduled maintenance do not fire.
+tags: [status-page, ops, rss]
+source: statuspage
+alternatives: []
+observe:
+  method: feed_item
+  url_template: https://{host}/history.rss
+  params: {host: status.example.com}
+match:
+  version: 1
+  rules:
+    all:
+      - field: summary
+        op: regex
+        value: '(?s)^\s*<p>(?:<small>[^<]*</small>)?\s*(?:<br\s*/?>)?\s*<strong>(?:Investigating|Identified)</strong>'
+      - not: {field: title, op: icontains, value: maintenance}
+  extract:
+    status: {from: summary, regex: '<strong>([A-Za-z]+)</strong>', group: 1}
+event:
+  type: cloud.incident_opened
+  summary: 'Status incident ({status}): {title}'
+  fields: [title, link]
+action: {kind: notify, read_only: true, max_interruptions_per_day: 10}
+schedule: {interval: PT5M, jitter: 0.2, backoff_factor: 2, max_interval: PT30M}
+polite: {min_interval: PT1M, notes: 'Feed endpoints are cheap; honour the host Cache-Control and ETag.'}
+health: {baseline_match_rate: 0.5, min_window_items: 4, drift_ratio: 0.5, expected_silence: P30D}
+samples:
+  items:
+    - {file: positive/investigating.xml, expect: match, provenance: synthetic, why: 'newest update is Investigating', fields: {status: Investigating}}
+    - {file: positive/identified.xml, expect: match, provenance: synthetic, why: 'newest update is Identified', fields: {status: Identified}}
+    - {file: negative/resolved.xml, expect: no_match, provenance: synthetic, why: 'same incident later: Resolved'}
+    - {file: negative/maintenance.xml, expect: no_match, provenance: synthetic, why: 'scheduled maintenance is not an incident'}
+verification:
+  status: draft
+  last_verified: null
+  verifier: null
+  evidence: [synthetic_samples]
+  known_failures:
+    - 'Samples are modelled on the public Statuspage RSS shape from memory, not copied from a live page.'
+    - 'Assumes the newest update is the first <strong> status word in the description; unverified on a live feed.'
+    - 'One incident re-appearing with a new status is the same guid, so only the first sighting fires (updates are out of scope).'

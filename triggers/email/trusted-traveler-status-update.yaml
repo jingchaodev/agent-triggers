@@ -1,0 +1,49 @@
+spec_version: 1
+id: trusted-traveler-status-update
+title: Trusted-traveler (NEXUS-style) application status update
+description: >-
+  Illustrative self-healing example. Fires on a government sender's mail that reports a change in a
+  trusted-traveler application. The subject format is deliberately versioned: the sender is assumed to
+  have renamed it once. The Prefilter also accepts the reserved .example TLD only so the synthetic Samples can run; a real deployment would narrow it to the observed sender domain. The wording and dates are INVENTED to demonstrate Rule Versions; the real sender
+  format must be observed by the owner before this Trigger is trusted.
+tags: [travel, government, email, self-healing-example]
+source: email
+observe: {method: email_message}
+match:
+  version: 2
+  prefilter: {field: from_domain, op: regex, value: '(?i)\.(gov|gc\.ca|example)$'}
+  rules:
+    field: subject
+    op: regex
+    value: '(?i)^(update on your|your) (nexus |trusted traveler )?(application|enrollment)'
+  extract:
+    status: {from: body, regex: '(?i)status:\s*([A-Za-z ]+)', group: 1}
+match_history:
+  - version: 1
+    retired_on: '2026-11-18'
+    reason: 'Illustrative: sender renamed "Your NEXUS application status has changed" to "Update on your application: ..."'
+    prefilter: {field: from_domain, op: regex, value: '(?i)\.(gov|gc\.ca|example)$'}
+    rules: {field: subject, op: regex, value: '(?i)^your nexus application status (has )?changed'}
+    extract:
+      status: {from: body, regex: '(?i)status:\s*([A-Za-z ]+)', group: 1}
+event:
+  type: government.application_status_changed
+  summary: 'Application status: {status}'
+  fields: [subject]
+action: {kind: notify, read_only: true, max_interruptions_per_day: 3}
+schedule: {interval: PT30M, jitter: 0.2, backoff_factor: 2, max_interval: PT6H}
+health: {baseline_match_rate: 0.4, min_window_items: 5, drift_ratio: 0.5, confirm_windows: 2, max_attempts: 3, expected_silence: P45D}
+samples:
+  items:
+    - {file: positive/status-changed-old-format.eml, expect: match, provenance: synthetic, why: 'old subject format still matches the current rules', fields: {status: Conditionally approved}, expect_by_version: {'1': match, '2': match}}
+    - {file: positive/update-on-your-application.eml, expect: match, provenance: synthetic, why: 'post-change subject format: v1 would have gone blind', fields: {status: Action required}, expect_by_version: {'1': no_match, '2': match}}
+    - {file: negative/newsletter.eml, expect: no_match, provenance: synthetic, why: 'program newsletter from the same agency', expect_by_version: {'1': no_match, '2': no_match}}
+    - {file: negative/survey.eml, expect: no_match, provenance: synthetic, why: 'enrollment-centre survey', expect_by_version: {'1': no_match, '2': no_match}}
+verification:
+  status: draft
+  last_verified: null
+  verifier: null
+  evidence: [synthetic_samples]
+  known_failures:
+    - 'ALL sender domains, subjects, status words and dates here are invented; nothing was observed from a real agency.'
+    - 'Agencies that send a bare portal-notification email with a generic subject cannot be caught by subject rules; they need a body-based rule.'

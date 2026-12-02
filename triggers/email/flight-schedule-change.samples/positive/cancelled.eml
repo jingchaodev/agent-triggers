@@ -1,0 +1,10 @@
+From: Delta Air Lines <no-reply@delta.com>
+To: you@example.com
+Subject: Your flight has been cancelled and rebooked
+Date: Tue, 01 Dec 2026 09:00:00 -0800
+Message-ID: <f2@delta.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+We rebooked you. Flight DL 88 departs tomorrow.
+Confirmation: XYZ789

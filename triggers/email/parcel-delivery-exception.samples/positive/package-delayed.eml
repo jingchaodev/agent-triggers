@@ -1,0 +1,9 @@
+From: Amazon Shipping <shipment-tracking@amazon.com>
+To: you@example.com
+Subject: Your package is delayed
+Date: Tue, 01 Dec 2026 09:00:00 -0800
+Message-ID: <p2@amazon.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Your order will arrive later than expected. Sorry for the wait.

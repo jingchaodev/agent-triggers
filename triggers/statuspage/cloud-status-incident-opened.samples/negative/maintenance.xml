@@ -1,0 +1,7 @@
+<item>
+  <title>Scheduled maintenance: database upgrade</title>
+  <link>https://status.example.com/incidents/103</link>
+  <guid>https://status.example.com/incidents/103</guid>
+  <pubDate>Tue, 01 Dec 2026 18:02:00 +0000</pubDate>
+  <description><![CDATA[<p><small>Dec  1, 10:02 PST</small><br /><strong>Scheduled</strong> - We will be performing scheduled maintenance.</p>]]></description>
+</item>

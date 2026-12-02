@@ -1,0 +1,16 @@
+{
+ "now": "2026-11-28T09:00:00Z",
+ "events": [
+  {
+   "source": "email",
+   "account": "you@example.com",
+   "type": "order.confirmed",
+   "id": "c1",
+   "time": "2026-11-26T09:00:00Z",
+   "fields": {
+    "order_id": "A-1001"
+   },
+   "raw_ref": null
+  }
+ ]
+}

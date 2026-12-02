@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/trigger-collection/spec/trigger.schema.json",
+  "title": "Trigger (spec_version 1)",
+  "description": "A declarative recipe that turns observations of a Source into Events. No executable code (ADR 0001).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["spec_version", "id", "title", "description", "source", "observe", "event", "action", "samples", "verification"],
+  "properties": {
+    "spec_version": {"const": 1},
+    "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 60, "description": "kebab-case; must equal the file name stem."},
+    "title": {"type": "string", "minLength": 3, "maxLength": 120},
+    "description": {"type": "string", "minLength": 10},
+    "tags": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9-]+$"}, "uniqueItems": true},
+    "source": {"type": "string", "enum": ["email", "github", "statuspage", "derived"], "description": "Source family; must equal the parent directory name."},
+    "alternatives": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"}, "description": "Sibling Triggers that detect the same real-world event by another method (ADR 0005)."},
+
+    "observe": {
+      "type": "object",
+      "required": ["method"],
+      "properties": {"method": {"enum": ["native_event", "email_message", "feed_item", "json_item", "list_diff", "content_hash", "browser", "absence"]}},
+      "allOf": [
+        {"if": {"properties": {"method": {"const": "feed_item"}}}, "then": {"required": ["url_template"], "properties": {"url_template": {"type": "string"}, "params": {"type": "object"}}}},
+        {"if": {"properties": {"method": {"const": "json_item"}}}, "then": {"required": ["url_template", "id_field", "time_field"], "properties": {"url_template": {"type": "string"}, "params": {"type": "object"}, "id_field": {"type": "string"}, "time_field": {"type": "string"}, "array_path": {"type": "string"}}}},
+        {"if": {"properties": {"method": {"const": "email_message"}}}, "then": {"properties": {"mailbox_hint": {"type": "string"}}}},
+        {"if": {"properties": {"method": {"const": "absence"}}}, "then": {"required": ["anchor_event_type", "expect_event_type", "correlate_on", "within"], "properties": {"anchor_event_type": {"type": "string"}, "expect_event_type": {"type": "string"}, "correlate_on": {"type": "string"}, "within": {"$ref": "#/$defs/duration"}}}}
+      ]
+    },
+
+    "match": {
+      "type": "object",
+      "required": ["version", "rules"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {"type": "integer", "minimum": 1, "description": "Rule Version currently in force."},
+        "prefilter": {"$ref": "#/$defs/rule", "description": "Cheap rule run on every Item first; Match Rate is computed over Items passing it."},
+        "rules": {"$ref": "#/$defs/rule"},
+        "extract": {"$ref": "#/$defs/extract"}
+      }
+    },
+    "match_history": {
+      "type": "array",
+      "description": "Retired Rule Versions kept for rollback and Backtest.",
+      "items": {
+        "type": "object",
+        "required": ["version", "retired_on", "reason", "rules"],
+        "additionalProperties": false,
+        "properties": {
+          "version": {"type": "integer", "minimum": 1},
+          "retired_on": {"type": "string", "format": "date"},
+          "reason": {"type": "string"},
+          "prefilter": {"$ref": "#/$defs/rule"},
+          "rules": {"$ref": "#/$defs/rule"},
+          "extract": {"$ref": "#/$defs/extract"}
+        }
+      }
+    },
+
+    "event": {
+      "type": "object",
+      "required": ["type", "summary"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"type": "string", "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)+$", "description": "Dotted, e.g. recruiting.interview_invite"},
+        "summary": {"type": "string", "description": "One-line template; {field} placeholders from Item fields and extracted fields."},
+        "fields": {"type": "array", "items": {"type": "string"}, "description": "Item or extracted field names copied into Event.fields. Default: extracted fields only."}
+      }
+    },
+
+    "action": {
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["notify", "skill"]},
+        "skill": {"type": "string", "description": "Name of the Consumer's skill to run (trigger = when, skill = how)."},
+        "prompt": {"type": "string"},
+        "read_only": {"const": true, "description": "Email/web Triggers must never send, click or modify."},
+        "max_interruptions_per_day": {"type": "integer", "minimum": 1}
+      },
+      "if": {"properties": {"kind": {"const": "skill"}}},
+      "then": {"required": ["skill"]}
+    },
+
+    "schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "interval": {"$ref": "#/$defs/duration"},
+        "jitter": {"type": "number", "minimum": 0, "maximum": 1},
+        "backoff_factor": {"type": "number", "minimum": 1},
+        "max_interval": {"$ref": "#/$defs/duration"}
+      }
+    },
+    "polite": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"min_interval": {"$ref": "#/$defs/duration"}, "notes": {"type": "string"}}
+    },
+
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "baseline_match_rate": {"type": "number", "minimum": 0, "maximum": 1},
+        "min_window_items": {"type": "integer", "minimum": 1},
+        "drift_ratio": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "confirm_windows": {"type": "integer", "minimum": 1},
+        "max_attempts": {"type": "integer", "minimum": 1},
+        "expected_silence": {"$ref": "#/$defs/duration"}
+      }
+    },
+    "llm_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional classification step for Consumers. Not executed by the reference runtime.",
+      "properties": {"classify": {"type": "string"}, "only_after_rules": {"type": "boolean"}}
+    },
+
+    "samples": {
+      "type": "object",
+      "required": ["items"],
+      "additionalProperties": false,
+      "properties": {
+        "public_sender_domains": {"type": "array", "items": {"type": "string"}, "description": "Public service domains allowed to appear in Sample addresses (besides reserved example domains)."},
+        "items": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": ["file", "expect", "provenance", "why"],
+            "additionalProperties": false,
+            "properties": {
+              "file": {"type": "string", "pattern": "^(positive|negative)/[A-Za-z0-9._-]+$"},
+              "expect": {"enum": ["match", "no_match"]},
+              "provenance": {"enum": ["public", "synthetic", "sanitised"]},
+              "why": {"type": "string", "minLength": 5},
+              "fields": {"type": "object", "description": "Extracted fields expected for a match."},
+              "expect_by_version": {"type": "object", "patternProperties": {"^[0-9]+$": {"enum": ["match", "no_match"]}}, "additionalProperties": false}
+            }
+          }
+        }
+      }
+    },
+
+    "verification": {
+      "type": "object",
+      "required": ["status", "evidence", "known_failures"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["draft", "verified", "stale", "broken"]},
+        "last_verified": {"type": ["string", "null"], "format": "date"},
+        "verifier": {"type": ["string", "null"]},
+        "evidence": {"type": "array", "items": {"enum": ["synthetic_samples", "public_samples", "live_observed"]}, "minItems": 1},
+        "known_failures": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  },
+  "allOf": [
+    {"if": {"properties": {"observe": {"properties": {"method": {"const": "absence"}}}}}, "then": {"not": {"required": ["match"]}, "properties": {"source": {"const": "derived"}}}, "else": {"required": ["match"]}}
+  ],
+  "$defs": {
+    "duration": {"type": "string", "pattern": "^P(?:[0-9]+D)?(?:T(?:[0-9]+H)?(?:[0-9]+M)?(?:[0-9]+S)?)?$", "description": "ISO 8601 duration subset: days, hours, minutes, seconds."},
+    "leaf": {
+      "type": "object",
+      "required": ["field", "op"],
+      "additionalProperties": false,
+      "properties": {
+        "field": {"type": "string", "pattern": "^[a-z_][a-z0-9_.]*$"},
+        "op": {"enum": ["equals", "not_equals", "contains", "icontains", "regex", "in", "exists", "gt", "lt"]},
+        "value": {}
+      }
+    },
+    "rule": {
+      "oneOf": [
+        {"$ref": "#/$defs/leaf"},
+        {"type": "object", "required": ["all"], "additionalProperties": false, "properties": {"all": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/rule"}}}},
+        {"type": "object", "required": ["any"], "additionalProperties": false, "properties": {"any": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/rule"}}}},
+        {"type": "object", "required": ["not"], "additionalProperties": false, "properties": {"not": {"$ref": "#/$defs/rule"}}}
+      ]
+    },
+    "extract": {
+      "type": "object",
+      "description": "name -> how to pull a value out of an Item field with a regex capture group.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["from", "regex"],
+        "additionalProperties": false,
+        "properties": {"from": {"type": "string"}, "regex": {"type": "string"}, "group": {"type": "integer", "minimum": 0}, "required": {"type": "boolean"}}
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+From: Example Cloud Billing <billing@billing.example.com>
+To: you@example.com
+Subject: Payment failed for your Example Cloud subscription
+Date: Tue, 01 Dec 2026 09:00:00 -0800
+Message-ID: <b1@billing.example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+We could not charge your card for $29.00. Please update your payment method within 7 days.

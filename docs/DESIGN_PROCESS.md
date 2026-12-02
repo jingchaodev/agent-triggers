@@ -1,0 +1,15 @@
+# Design process: which Matt Pocock skill produced which artifact
+
+Skills used from the Matt Pocock engineering set (upstream https://github.com/mattpocock/skills, commit 49dd158d1076134a641b33efb035946536778336). Each skill's instructions were followed in the order below. Where a skill assumes a live reviewer or a tracker, the deviation is stated.
+
+| Order | Skill | Artifacts it produced | Deviations (no user available, no tracker) |
+|---|---|---|---|
+| 1 | `research` | `docs/PRIOR_ART.md` | The skill says to spawn a background agent; the reading was done directly (web search, page fetches, raw GitHub files, GitHub API) and each claim cites the exact URL, marking which pages were fully opened versus only seen as search excerpts. |
+| 2 | `domain-modeling` | `GLOSSARY.md` (the skill's file name; its CONTEXT-FORMAT.md describes the same shape under another name), `docs/adr/0001`-`0008` (ADR format: short, only hard-to-reverse + surprising + real-trade-off decisions), `docs/design/DOMAIN_SCENARIOS.md` | The skill is an interview. Concrete stress-test scenarios and the answers chosen are in docs/design/DOMAIN_SCENARIOS.md and OPEN_QUESTIONS.md. ADR 0003 was amended later when a test contradicted the first dedupe key. |
+| 3 | `codebase-design` | `docs/design/MODULES.md`: deep modules, one Source-adapter seam with two real adapters, "design it twice" with three constrained interface designs and a hybrid recommendation, test seams | The skill suggests parallel sub-agents; the three designs were produced sequentially. |
+| 4 | `to-spec` | `docs/PRD.md` (problem, solution, 38 user stories, decisions, testing decisions, out of scope) | The skill publishes to the issue tracker and asks the user to confirm seams. The spec is kept as docs/PRD.md; seams are the defaults listed in MODULES.md and Q10. |
+| 5 | `to-tickets` | `docs/TICKETS.md` plus one file per ticket in `docs/tickets/` (tracer-bullet slices with blocking edges) | The skill's local-files layout is `.scratch/<feature>/issues/`; tickets were written under `docs/tickets/` so they stay in the repository. The granularity review is Q11. |
+| 6 | `prototype` (logic branch) | `docs/design/PROTOTYPE_FINDINGS.md`; the validated reducer lifted into `runtime/triggerkit/health.py` | A throwaway HTML logic demo was used to drive the reducer through every walkthrough. It found a real gap (a `suspect` state with no exit) and a mis-scripted failure path. The HTML was not kept in the published tree. |
+| 7 | `tdd` | `tests/`, `docs/TDD_LOG.md`, and the code in `runtime/` and `tools/` | Seams follow the defaults in MODULES.md and Q10. The skill says one test, one implementation; slices 1-9 and 20 are single-test cycles, but slices 5, 10-15 and 16-19 grouped several tests before implementing, which the log states openly. Refactoring was left out of the loop as the skill instructs. |
+
+Not used as skills but replaced by `OPEN_QUESTIONS.md`: `grill-me`, `grilling`, `grill-with-docs`. They need a live reviewer, so their questions were written out in the skill's own format with a recommended answer each, then folded into the decisions in OPEN_QUESTIONS.md.

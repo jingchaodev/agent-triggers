@@ -1,0 +1,47 @@
+spec_version: 1
+id: recruiter-interview-invite
+title: Recruiter interview or scheduling email
+description: >-
+  Fires on mail sent through a common applicant-tracking system that asks to schedule or confirm an
+  interview or call. Job-alert digests, application receipts and social-network job recommendations do not fire.
+tags: [recruiting, career, email]
+source: email
+observe: {method: email_message}
+match:
+  version: 1
+  prefilter: {field: from_domain, op: regex, value: '(?i)(^|\.)(greenhouse\.io|greenhouse-mail\.io|lever\.co|ashbyhq\.com|myworkday\.com|myworkdayjobs\.com)$'}
+  rules:
+    all:
+      - {field: subject, op: regex, value: '(?i)(interview|schedule|scheduling|availability|next steps|phone screen|on-?site|call with|chat with)'}
+      - not: {field: subject, op: regex, value: '(?i)(new jobs?|jobs? (you|for you)|job alert|recommended|digest|thanks for applying|application (received|submitted))'}
+  extract:
+    company: {from: from, regex: '^"?([^"<]+?)(?:\s+via\s+\w+)?"?\s*<', group: 1}
+event:
+  type: recruiting.interview_invite
+  summary: 'Recruiting: {company}: {subject}'
+  fields: [subject]
+action:
+  kind: skill
+  skill: recruiter-triage
+  prompt: 'Read the message by id. In one or two sentences say which company, which role, and what is being asked of me and by when. Do not reply, draft, or follow links.'
+  read_only: true
+  max_interruptions_per_day: 8
+schedule: {interval: PT5M, jitter: 0.2, backoff_factor: 2, max_interval: PT1H}
+health: {baseline_match_rate: 0.3, min_window_items: 8, drift_ratio: 0.4, confirm_windows: 2, max_attempts: 3, expected_silence: P14D}
+llm_gate: {classify: 'recruiter outreach or interview scheduling, not marketing or job-alert newsletters', only_after_rules: true}
+samples:
+  public_sender_domains: [greenhouse.io, greenhouse-mail.io, lever.co, ashbyhq.com, linkedin.com]
+  items:
+    - {file: positive/greenhouse-invite.eml, expect: match, provenance: synthetic, why: 'ATS interview invitation', fields: {company: Acme Robotics}}
+    - {file: positive/lever-next-steps.eml, expect: match, provenance: synthetic, why: 'next steps and scheduling link', fields: {company: Northwind Labs}}
+    - {file: negative/greenhouse-job-alert.eml, expect: no_match, provenance: synthetic, why: 'job alert digest from the same ATS (near miss)'}
+    - {file: negative/greenhouse-application-received.eml, expect: no_match, provenance: synthetic, why: 'auto-acknowledgement mentioning the role (near miss)'}
+    - {file: negative/linkedin-job-recs.eml, expect: no_match, provenance: synthetic, why: 'social-network recommendations: sender not an ATS'}
+verification:
+  status: draft
+  last_verified: null
+  verifier: null
+  evidence: [synthetic_samples]
+  known_failures:
+    - 'Recruiters who write from personal addresses or their own company domain are not covered (a separate Trigger with a different, weaker Prefilter is needed).'
+    - 'Subject-only rules miss invites whose subject is generic (e.g. "Hello from Acme").'
