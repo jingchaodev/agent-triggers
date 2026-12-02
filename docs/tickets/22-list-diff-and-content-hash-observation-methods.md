@@ -4,7 +4,10 @@
 
 **Blocked by:** 18 Feed adapter with polite live fetching
 
-**Status:** ready-for-agent
+**Status:** done-in-draft
 
-- [ ] Noise ignore list
-- [ ] Hash change on ignored region does not fire
+- [x] Noise ignore list
+- [x] Hash change on ignored region does not fire
+- [x] Number extracted from the content, with delta and a rule threshold
+- [x] A page whose layout stops matching fails loudly and commits nothing
+- [ ] Live fetching (ticket 18)

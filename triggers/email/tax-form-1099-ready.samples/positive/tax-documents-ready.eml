@@ -1,0 +1,9 @@
+From: Example Brokerage <documents@broker.example.com>
+To: you@example.com
+Subject: Your tax documents are ready
+Date: Wed, 17 Feb 2027 08:00:00 -0800
+Message-ID: <tx2@broker.example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Your consolidated 1099-B and 1099-DIV are available in your documents tab. Tax year: 2026

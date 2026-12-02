@@ -1,0 +1,45 @@
+spec_version: 1
+id: tax-form-1099-ready
+title: Tax form 1099 ready
+description: >-
+  Fires on mail from a financial institution saying a 1099 tax form or tax document is ready to download.
+  Tax guides, deadline reminders and ordinary statements do not fire.
+tags: [finance, taxes, email]
+source: email
+observe: {method: email_message}
+match:
+  version: 1
+  prefilter: {field: from_addr, op: regex, value: '(?i)^(tax|taxes|tax-?documents?|documents?|statements?|no-?reply|support|notifications?)@'}
+  rules:
+    all:
+      - field: subject
+        op: regex
+        value: '(?i)(\b1099(-[A-Z]{1,5})?\b.*\b(ready|available)\b|\b(ready|available)\b.*\b1099\b|tax (form|document|statement)s?.{0,40}\b(ready|available)\b)'
+      - not: {field: subject, op: regex, value: '(?i)(webinar|guide|tips|how to|sale|software|deadline|reminder)'}
+  extract:
+    form: {from: body, regex: '(?i)\b(1099-[A-Z]{1,5})\b', group: 1}
+    tax_year: {from: body, regex: '(?i)tax year:?\s*(20\d{2})', group: 1}
+    institution: {from: from, regex: '^"?([^"<]+?)"?\s*<', group: 1}
+event:
+  type: finance.tax_form_ready
+  summary: 'Tax form {form} for {tax_year} is ready at {institution}'
+action: {kind: notify, read_only: true, max_interruptions_per_day: 5}
+schedule: {interval: PT1H, jitter: 0.2, backoff_factor: 2, max_interval: PT12H}
+health: {baseline_match_rate: 0.002, min_window_items: 100, drift_ratio: 0.3, expected_silence: P365D}
+samples:
+  public_sender_domains: []
+  items:
+    - {file: positive/1099-int-available.eml, expect: match, provenance: synthetic, why: 'form available with form type and tax year', fields: {form: 1099-INT, tax_year: '2026', institution: Example Savings}}
+    - {file: positive/tax-documents-ready.eml, expect: match, provenance: synthetic, why: 'generic tax documents ready, form type in body'}
+    - {file: negative/1099-guide.eml, expect: no_match, provenance: synthetic, why: 'educational mail about reading a 1099 (near miss)'}
+    - {file: negative/monthly-statement.eml, expect: no_match, provenance: synthetic, why: 'ordinary statement that is ready'}
+    - {file: negative/tax-deadline-reminder.eml, expect: no_match, provenance: synthetic, why: 'deadline reminder'}
+verification:
+  status: draft
+  last_verified: null
+  verifier: null
+  evidence: [synthetic_samples]
+  known_failures:
+    - "Only the US 1099 family is recognised; other jurisdictions' forms (T4, P60, ...) are not covered."
+    - "Institutions that deliver tax forms only inside the app are not covered."
+    - "tax_year is read from a 'Tax year: YYYY' line; other layouts leave it blank."

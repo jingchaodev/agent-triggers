@@ -1,0 +1,49 @@
+spec_version: 1
+id: job-posting-new
+title: New job posting on a careers page
+description: >-
+  Fires when a careers list page shows a posting that was not there before and its title looks like a
+  role of interest. The first run only records the current postings. Removed postings, reordering and
+  unrelated roles do not fire. Edit the title rule for the roles you want.
+tags: [jobs, web, list-diff]
+source: web
+observe:
+  method: list_diff
+  url_template: 'https://jobs.example.com/careers'
+  item_regex: '<li class="job"><a href="(?P<url>/jobs/[^"]+)">(?P<title>[^<]+)</a>\s*<span class="loc">(?P<location>[^<]*)</span></li>'
+  id_group: url
+  baseline_first_run: true
+  max_ids: 2000
+match:
+  version: 1
+  rules:
+    all:
+      - {field: title, op: regex, value: '(?i)\b(engineer|developer|designer|analyst|scientist)\b'}
+      - not: {field: title, op: regex, value: '(?i)\b(intern|internship)\b'}
+event:
+  type: jobs.posting_new
+  summary: 'New posting: {title} ({location})'
+  fields: [title, location, url]
+action: {kind: notify, read_only: true, max_interruptions_per_day: 5}
+schedule: {interval: PT6H, jitter: 0.2}
+polite: {min_interval: PT1H, notes: 'Careers pages are small; fetch no more than every few hours and respect robots.txt.'}
+health: {expected_silence: P60D}
+samples:
+  public_sender_domains: []
+  items:
+    - {file: positive/one-new-role.snap, expect: match, provenance: synthetic, why: 'one new engineering role appended', fields: {title: Senior Platform Engineer, location: Remote}}
+    - {file: positive/new-role-among-reorder.snap, expect: match, provenance: synthetic, why: 'page reordered and one new role inserted'}
+    - {file: negative/no-change.snap, expect: no_match, provenance: synthetic, why: 'same postings'}
+    - {file: negative/role-removed.snap, expect: no_match, provenance: synthetic, why: 'a posting disappeared'}
+    - {file: negative/unrelated-new-role.snap, expect: no_match, provenance: synthetic, why: 'new posting that fails the title rule'}
+    - {file: negative/new-internship.snap, expect: no_match, provenance: synthetic, why: 'new internship excluded by the title rule (near miss)'}
+verification:
+  status: draft
+  last_verified: null
+  verifier: null
+  evidence: [synthetic_samples]
+  known_failures:
+    - "item_regex is tied to one page's markup; a redesign makes the adapter fail loudly (no rows matched) rather than silently emit nothing."
+    - "Pages rendered by JavaScript or behind a login need the browser method, which is not implemented."
+    - "Postings are identified by their URL; a reposted role under a new URL fires again."
+    - "Sample markup is a generic synthetic layout, not any real employer's page."

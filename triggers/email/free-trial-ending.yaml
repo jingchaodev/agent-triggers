@@ -1,0 +1,44 @@
+spec_version: 1
+id: free-trial-ending
+title: Free trial ending soon
+description: >-
+  Fires on mail saying a free trial is about to end or has expired, so a paid plan can be cancelled or
+  confirmed in time. Welcome mail, trial-extension offers and upgrade promotions do not fire.
+tags: [billing, subscriptions, email]
+source: email
+observe: {method: email_message}
+match:
+  version: 1
+  prefilter: {field: from_addr, op: regex, value: '(?i)^(billing|subscriptions?|accounts?|no-?reply|team|hello|support|notifications?)@'}
+  rules:
+    all:
+      - field: subject
+        op: regex
+        value: '(?i)(\btrial\b.{0,40}\b(end(s|ing)?|expir(e|es|ing|ed)|last day)\b|\b(end(s|ing)|expir(es|ing))\b.{0,40}\btrial\b|last day of your (free )?trial)'
+      - not: {field: subject, op: regex, value: '(?i)(started|welcome|get started|extend|tips|how to|upgrade and save|survey)'}
+  extract:
+    vendor: {from: from, regex: '^"?([^"<]+?)"?\s*<', group: 1}
+    days_left: {from: body, regex: '(?i)(?:ends?|expires?) in (\d+) days?', group: 1}
+    amount: {from: body, regex: '\$(\d+(?:\.\d{2})?)', group: 1}
+event:
+  type: billing.free_trial_ending
+  summary: 'Free trial at {vendor} ending (days left: {days_left}, then ${amount})'
+action: {kind: notify, read_only: true, max_interruptions_per_day: 5}
+schedule: {interval: PT1H, jitter: 0.2, backoff_factor: 2, max_interval: PT6H}
+health: {baseline_match_rate: 0.01, min_window_items: 50, drift_ratio: 0.25, expected_silence: P120D}
+samples:
+  public_sender_domains: []
+  items:
+    - {file: positive/ends-in-3-days.eml, expect: match, provenance: synthetic, why: 'reminder with days left and price', fields: {vendor: Example Notes, days_left: '3', amount: '9.99'}}
+    - {file: positive/last-day.eml, expect: match, provenance: synthetic, why: 'last-day wording, no days count'}
+    - {file: negative/welcome-trial-started.eml, expect: no_match, provenance: synthetic, why: 'welcome mail mentions when the trial ends (near miss)'}
+    - {file: negative/extend-trial-offer.eml, expect: no_match, provenance: synthetic, why: 'trial-extension referral offer'}
+verification:
+  status: draft
+  last_verified: null
+  verifier: null
+  evidence: [synthetic_samples]
+  known_failures:
+    - "Prefilter by sender local part misses vendors that send from a person."
+    - "days_left is only extracted from the body phrase 'ends in N days'; other phrasings leave it blank."
+    - "amount is the first dollar figure in the body and may be a promotional price."

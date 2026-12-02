@@ -1,0 +1,15 @@
+From: Example Accounts <security@accounts.example.com>
+To: you@example.com
+Subject: New sign-in to your account
+Date: Tue, 01 Dec 2026 09:00:00 -0800
+Message-ID: <nd1@accounts.example.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+We noticed a new sign-in.
+
+Device: Browser on Linux
+Location: Lyon (FR)
+IP address: 203.0.113.7
+
+If this was you, no action is needed.

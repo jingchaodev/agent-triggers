@@ -1,0 +1,30 @@
+{
+  "now": "2026-12-02T00:00:00Z",
+  "events": [
+    {
+      "source": "email",
+      "account": "demo",
+      "type": "calendar.event_scheduled",
+      "id": "c1",
+      "time": "2026-11-20T18:00:00Z",
+      "fields": {
+        "date": "2026-12-10",
+        "title": "Team offsite"
+      },
+      "raw_ref": null
+    },
+    {
+      "source": "email",
+      "account": "demo",
+      "type": "travel.flight_changed",
+      "id": "f1",
+      "time": "2026-12-01T10:00:00Z",
+      "fields": {
+        "flight": "UA 1234",
+        "locator": "ABC123",
+        "departure_date": "2026-12-10"
+      },
+      "raw_ref": null
+    }
+  ]
+}

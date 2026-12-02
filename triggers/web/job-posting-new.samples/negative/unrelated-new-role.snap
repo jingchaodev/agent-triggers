@@ -1,0 +1,11 @@
+--- previous ---
+<ul class="jobs">
+<li class="job"><a href="/jobs/101">Staff Software Engineer</a> <span class="loc">Remote</span></li>
+<li class="job"><a href="/jobs/102">Office Coordinator</a> <span class="loc">Austin</span></li>
+</ul>
+--- current ---
+<ul class="jobs">
+<li class="job"><a href="/jobs/101">Staff Software Engineer</a> <span class="loc">Remote</span></li>
+<li class="job"><a href="/jobs/102">Office Coordinator</a> <span class="loc">Austin</span></li>
+<li class="job"><a href="/jobs/105">Warehouse Associate</a> <span class="loc">Reno</span></li>
+</ul>

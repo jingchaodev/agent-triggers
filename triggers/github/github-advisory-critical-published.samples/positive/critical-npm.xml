@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en-US">
+  <id>tag:github.com,2008:/security-advisories</id>
+  <link rel="self" type="application/atom+xml" href="https://github.com/security-advisories.atom"/>
+  <title>GitHub Security Advisory Feed</title>
+  <updated>2026-12-02T12:00:00Z</updated>
+    <entry>
+      <id>tag:github.com,2008:GHSA-zzzz-yyyy-xxxx</id>
+      <published>2026-12-02T10:00:00Z</published>
+      <updated>2026-12-02T10:00:00Z</updated>
+      <title type="html">[GHSA-zzzz-yyyy-xxxx] Demo logger has a minor information leak</title>
+        <category term="NPM"/>
+      <content type="html">
+        &lt;h3&gt;Summary&lt;/h3&gt;
+&lt;p&gt;Synthetic description for a sample advisory.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Affected Packages&lt;/strong&gt;&lt;/p&gt;
+
+  &lt;dl&gt;
+      &lt;dt&gt;demo-logger&lt;/dt&gt;
+      &lt;dd&gt;Ecosystem: npm&lt;/dd&gt;
+      &lt;dd&gt;Severity: low&lt;/dd&gt;
+      &lt;dd&gt;Versions: &amp;lt; 2.0.1&lt;/dd&gt;
+        &lt;dd&gt;Fixed in: 1.0.1&lt;/dd&gt;
+  &lt;/dl&gt;
+
+&lt;p&gt;&lt;strong&gt;CWEs&lt;/strong&gt;&lt;/p&gt;
+  &lt;ul&gt;
+      
+  &lt;/ul&gt;
+      </content>
+    </entry>
+    <entry>
+      <id>tag:github.com,2008:GHSA-aaaa-bbbb-cccc</id>
+      <published>2026-12-02T10:00:00Z</published>
+      <updated>2026-12-02T10:00:00Z</updated>
+      <title type="html">[GHSA-aaaa-bbbb-cccc] demo-parser allows remote code execution via crafted input</title>
+        <category term="NPM"/>
+      <content type="html">
+        &lt;h3&gt;Summary&lt;/h3&gt;
+&lt;p&gt;Synthetic description for a sample advisory.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Affected Packages&lt;/strong&gt;&lt;/p&gt;
+
+  &lt;dl&gt;
+      &lt;dt&gt;demo-parser&lt;/dt&gt;
+      &lt;dd&gt;Ecosystem: npm&lt;/dd&gt;
+      &lt;dd&gt;Severity: critical&lt;/dd&gt;
+      &lt;dd&gt;Versions: &amp;lt; 2.0.1&lt;/dd&gt;
+        &lt;dd&gt;Fixed in: 2.0.1&lt;/dd&gt;
+  &lt;/dl&gt;
+
+&lt;p&gt;&lt;strong&gt;CWEs&lt;/strong&gt;&lt;/p&gt;
+  &lt;ul&gt;
+      &lt;li&gt;CWE-94 - Code Injection&lt;/li&gt;
+  &lt;/ul&gt;
+      </content>
+    </entry>
+</feed>

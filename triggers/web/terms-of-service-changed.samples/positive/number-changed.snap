@@ -1,0 +1,18 @@
+--- previous ---
+<html><head><script>var v=1;</script></head><body><nav>Home | Pricing</nav>
+<main class="legal">
+<h1>Terms of Service</h1>
+<p>Last updated: December 1, 2026</p>
+<p>You may cancel at any time. Refunds are issued within 30 days.</p>
+<p>Disputes are resolved by arbitration.</p>
+</main>
+<footer>(c) 2026 Example Co</footer></body></html>
+--- current ---
+<html><head><script>var v=1;</script></head><body><nav>Home | Pricing</nav>
+<main class="legal">
+<h1>Terms of Service</h1>
+<p>Last updated: December 1, 2026</p>
+<p>You may cancel at any time. Refunds are issued within 7 days.</p>
+<p>Disputes are resolved by arbitration.</p>
+</main>
+<footer>(c) 2026 Example Co</footer></body></html>

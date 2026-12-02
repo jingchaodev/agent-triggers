@@ -1,0 +1,16 @@
+{
+  "now": "2026-12-03T09:00:00Z",
+  "events": [
+    {
+      "source": "email",
+      "account": "demo",
+      "type": "billing.payment_failed",
+      "id": "p1",
+      "time": "2026-12-01T09:00:00Z",
+      "fields": {
+        "vendor": "Example Cloud Billing"
+      },
+      "raw_ref": null
+    }
+  ]
+}

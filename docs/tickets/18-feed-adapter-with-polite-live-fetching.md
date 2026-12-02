@@ -4,8 +4,9 @@
 
 **Blocked by:** 03 Runtime: run an email Trigger over a local folder, dedupe, emit Events, advance Cursor
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
-- [ ] Uses conditional requests
+- [x] RSS 2.0 and Atom parsing, whole feeds, Cursor and optional baseline (done in draft; `FeedSource` with an injected fetch)
+- [ ] Live HTTP fetch behind the injected function, using conditional requests (ETag / If-Modified-Since)
 - [ ] Respects minimum interval and robots notes
-- [ ] Same adapter contract tests as other adapters
+- [x] Same adapter contract tests as other adapters

@@ -51,3 +51,19 @@ Built with the `tdd` skill: vertical slices, one test then minimal code. Each en
 - `python -m pytest` -> `62 passed`
 - `python -m tools.sample_tester triggers` -> `8/8 triggers pass`
 - Mutation check: each of the 8 seed Triggers was mutated so its rules match everything (absence: window shortened to 1s); the tester reported all 8 as failing, so the samples have teeth.
+
+# Phase 2 (feed, list diff, content hash, heartbeat absence, combination)
+
+## Slices 23-28: feed adapter (RSS and Atom, whole feeds, injected fetch; no network in tests)
+- RED: collection error (`FeedSource` missing). GREEN: `parse_feed` (RSS, Atom, single entry; DOCTYPE refused), `FeedSource` with injected fetch, `FeedFileSource`, `SourceError`; `69 passed` (7 new).
+
+## Slices 29-40: list-page id diff and content hash adapters (snapshot sources)
+- RED: collection error (`triggerkit.snapshot_sources` missing). GREEN: `ListDiffSource` (baseline first run, capped seen-id cursor, zero-rows guard), `ContentHashSource` (region, script/style/tag stripping, ignore regexes, whitespace collapse, sha256, optional number with delta and delta %, flip-back-unique ids, region guard); `89 passed` (20 new).
+- Decision: a page that stops matching `item_regex`/`region_regex` is a SourceError that commits nothing. A layout change must show up as drift/health, never as "all listings removed" or "content changed".
+
+## Slices 41-: heartbeat absence and combination (derived triggers)
+- RED: import error (`triggerkit.combine`). GREEN: heartbeat mode in `evaluate_absence` (reference = latest expected event else `since`; one id per lapse, so a lapse fires once and a new lapse fires again), `evaluate_combination` (`a_and_b` with `order`, `a_and_not_b`, `where`, split/shared correlation keys, earliest-B pairing, stable ids); `105 passed` (16 new).
+- RED: `Runtime.run_derived` missing. GREEN: derived evaluation over other triggers' stored Events, INSERT OR IGNORE with deterministic ids, outbox, heartbeat start recorded as the cursor, self-events excluded, non-derived triggers rejected; `112 passed` (7 new). Found while writing it: derived triggers only see fields an upstream trigger lists in `event.fields`, so upstream triggers must export every correlation key.
+- RED: 11 failures in `tests/test_sample_tester_phase2.py` (the tester only knew single-item samples and absence timelines). GREEN: `triggerkit/samples.py` (`sample_items`: multi-entry feeds, `.snap` snapshots through the real adapters), tester dispatch for combination/heartbeat timelines, observe regex and `id_group` checks, schema blocks (`list_diff`, `content_hash`, absence modes, `combination`, `web` source); `127 passed` (15 new). `fields` expectations now match extracted fields or Item fields.
+- Collection: 10 new triggers authored (see `triggers/`); the tester caught every deliberate mutation (changed title rule, wider window, moderate severity let through, broken ignore regex). `tests/test_collection.py` now asserts 18 triggers and runs four of them end to end (payment chain over `billing-payment-failed` samples, flight chain with a calendar Event, job list diff via real YAML, advisory feed file). CLI: `run` supports feed/list_diff/content_hash over local files, new `derive`; `140 passed`.
+- Real-world finding while writing the advisory trigger: the live feed URL is https://github.com/security-advisories.atom (an `advisories.atom` guess returned HTTP 406), entries have no `<link>`, categories use a `term` attribute, and ~78% of entries are malware-package advisories, so the trigger excludes them. Two parser bugs fixed from that (Atom `term`, publication-time priority), each with a test first.

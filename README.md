@@ -4,11 +4,11 @@
 
 Proactive agents need to be woken by things that happen in the world: a recruiter writes, a payment fails, a parcel is delayed, a cloud provider reports an incident, an expected shipment never ships. Most of those sources have no event API, so every agent author hand-writes the same fragile glue ("poll Gmail, check the subject looks like X") and never tests it. When a sender changes its subject line, the glue silently stops matching and nobody notices.
 
-This project is an open collection of **triggers**: small declarative YAML recipes that say how to observe a source, which observations count, and what event to emit. A trigger is not code. It is an observation method (email, feed, JSON list, or an absence over other events), a versioned set of match rules, an action binding (notify, or run a named skill: skills are the "how", triggers are the "when"), and verification metadata. Every trigger ships with positive samples it must fire on and negative near-misses it must not, so a bad rule cannot merge and a format change becomes a recorded rule version instead of silent blindness.
+This project is an open collection of **triggers**: small declarative YAML recipes that say how to observe a source, which observations count, and what event to emit. A trigger is not code. It is an observation method (email, RSS/Atom feed, JSON list, list-page id diff, page content hash, or an absence or combination over other events), a versioned set of match rules, an action binding (notify, or run a named skill: skills are the "how", triggers are the "when"), and verification metadata. Every trigger ships with positive samples it must fire on and negative near-misses it must not, so a bad rule cannot merge and a format change becomes a recorded rule version instead of silent blindness.
 
-The repo also holds a JSON Schema, a sample tester, a drift checker, and a deliberately thin Python + SQLite reference runtime that runs an email trigger end to end over a folder of `.eml` files (no real mailbox access): it parses, dedupes on (trigger, source, id), emits events and an outbox row, and advances a cursor in one transaction. Self-healing (regenerate a rule from unmatched mail, backtest it, swap it in, keep the old one for rollback) is specified and partly implemented (drift detection and the health state machine); the LLM repair step is a stub. No trigger has yet been verified against a live source.
+The repo also holds a JSON Schema, a sample tester, a drift checker, and a deliberately thin Python + SQLite reference runtime that runs triggers end to end over local input (a folder of `.eml` files, a saved feed, a saved page; no real mailbox or network access): it parses, dedupes on (trigger, source, id), emits events and an outbox row, and advances a cursor in one transaction. Self-healing (regenerate a rule from unmatched mail, backtest it, swap it in, keep the old one for rollback) is specified and partly implemented (drift detection and the health state machine); the LLM repair step is a stub. No trigger has yet been verified against a live source.
 
-**Status: open-source draft v0.1.** All sample triggers are `draft`; contributions are welcome. Settled design decisions and remaining questions are in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md).
+**Status: open-source draft v0.2.** The collection holds 18 triggers (email, GitHub, status feed, web page, and derived absence and combination triggers). Live HTTP fetching, a Gmail adapter, and the LLM repair step are not implemented. All sample triggers are `draft`; contributions are welcome. Settled design decisions and remaining questions are in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md).
 
 
 ## Use from your agent
@@ -36,6 +36,10 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
     triggers/email/recruiter-interview-invite.samples --now 2026-12-02T12:00:00Z
 PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli run triggers/email/billing-payment-failed.yaml \
     triggers/email/billing-payment-failed.samples --db /tmp/state.sqlite
+# feeds and saved pages: pass a file; derived triggers read Events already in the database
+PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli run triggers/github/github-advisory-critical-published.yaml \
+    saved-feed.atom --db /tmp/state.sqlite --no-baseline
+PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli derive triggers/derived/backup-success-missing.yaml --db /tmp/state.sqlite
 ```
 
 ## Map
@@ -44,7 +48,7 @@ PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli run triggers/email/billing
 |---|---|
 | `spec/` | JSON Schema and the format reference (`spec/README.md`) |
 | `triggers/<source>/` | the collection: `<id>.yaml` plus `<id>.samples/` |
-| `runtime/triggerkit/` | reference runtime and pure modules (match, absence, health, schedule) |
+| `runtime/triggerkit/` | reference runtime and pure modules (match, sources, absence, combination, health, schedule) |
 | `tools/` | `sample_tester`, `drift_check` |
 | `tests/` | pytest, written test-first |
 | `GLOSSARY.md`, `docs/adr/` | domain language and decisions |

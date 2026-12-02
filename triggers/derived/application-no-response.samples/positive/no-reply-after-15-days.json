@@ -1,0 +1,16 @@
+{
+  "now": "2026-11-16T10:00:00Z",
+  "events": [
+    {
+      "source": "email",
+      "account": "demo",
+      "type": "job.application_submitted",
+      "id": "a1",
+      "time": "2026-11-01T09:00:00Z",
+      "fields": {
+        "company": "Example Robotics"
+      },
+      "raw_ref": null
+    }
+  ]
+}

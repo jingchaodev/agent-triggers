@@ -1,0 +1,23 @@
+{
+  "now": "2026-12-02T12:00:00Z",
+  "events": [
+    {
+      "source": "email",
+      "account": "demo",
+      "type": "backup.succeeded",
+      "id": "b1",
+      "time": "2026-12-01T02:00:00Z",
+      "fields": {},
+      "raw_ref": null
+    },
+    {
+      "source": "email",
+      "account": "demo",
+      "type": "backup.succeeded",
+      "id": "b2",
+      "time": "2026-12-02T02:00:00Z",
+      "fields": {},
+      "raw_ref": null
+    }
+  ]
+}

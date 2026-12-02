@@ -1,0 +1,53 @@
+spec_version: 1
+id: github-advisory-critical-published
+title: Critical or high security advisory published
+description: >-
+  Fires on a new critical or high severity entry in the GitHub Security Advisory Atom feed. Malware-in-package
+  advisories (CWE-506 or a 'Malware in' title), which dominate the feed, and moderate or low severity entries
+  do not fire. Narrow it with an ecosystem or package rule for your own stack.
+tags: [security, vulnerabilities, feed]
+source: github
+observe:
+  method: feed_item
+  url_template: 'https://github.com/security-advisories.atom'
+  baseline_first_run: true
+match:
+  version: 1
+  rules:
+    all:
+      - {field: summary, op: regex, value: 'Severity: (critical|high)\b'}
+      - not: {field: summary, op: regex, value: 'CWE-506'}
+      - not: {field: title, op: regex, value: '\] Malware in'}
+  extract:
+    ghsa: {from: title, regex: '^\[(GHSA-[a-z0-9-]+)\]', group: 1}
+    severity: {from: summary, regex: 'Severity: (critical|high)', group: 1}
+    package: {from: summary, regex: '<dt>([^<]+)</dt>', group: 1}
+    ecosystem: {from: summary, regex: 'Ecosystem: ([A-Za-z0-9._-]+)', group: 1}
+    fixed_in: {from: summary, regex: 'Fixed in: ([^<\s]+)', group: 1}
+event:
+  type: security.advisory_published
+  summary: '{severity} advisory in {package} ({ecosystem}), fixed in {fixed_in}'
+  fields: [title, categories]
+action: {kind: notify, read_only: true, max_interruptions_per_day: 10}
+schedule: {interval: PT1H, jitter: 0.2, backoff_factor: 2, max_interval: PT12H}
+polite: {min_interval: PT30M, notes: 'The feed is about 4 MB and holds roughly the 900 most recent advisories; poll no more often than hourly and use conditional requests.'}
+health: {baseline_match_rate: 0.03, min_window_items: 100, drift_ratio: 0.3, expected_silence: P7D}
+samples:
+  public_sender_domains: []
+  items:
+    - {file: positive/critical-npm.xml, expect: match, provenance: synthetic, why: 'feed with a low and a critical non-malware entry', fields: {ghsa: GHSA-aaaa-bbbb-cccc, severity: critical, package: demo-parser, ecosystem: npm, fixed_in: 2.0.1}}
+    - {file: positive/high-pip.xml, expect: match, provenance: synthetic, why: 'high severity entry, Python ecosystem', fields: {severity: high}}
+    - {file: negative/malware-critical.xml, expect: no_match, provenance: synthetic, why: 'critical malware-in-package entry (CWE-506) must not fire'}
+    - {file: negative/moderate-only.xml, expect: no_match, provenance: synthetic, why: 'moderate and low entries only'}
+verification:
+  status: draft
+  last_verified: null
+  verifier: null
+  evidence: [synthetic_samples]
+  known_failures:
+    - "Feed shape was observed on 2026-12-02 (Atom, tag: ids, html-escaped content with Affected Packages definition lists, no per-entry link element); the sample files are synthetic entries written in that shape, not captured entries."
+    - "An advisory updated after publication is not emitted again: Events are deduplicated by advisory id and ordered by publication time."
+    - "Severity is read from the first affected-package block; advisories with mixed severities per package report the first one."
+    - "The feed is capped at roughly the 900 newest advisories; a long outage can miss entries."
+    - "Alternative signal not implemented here: the REST advisories endpoint as a json_item source."
+    - "One-off check, not part of the tests: on 2026-12-02 the rules were run once over a downloaded copy of the live feed (911 entries) and matched 121 entries (critical and high, malware excluded), every match yielding ghsa, severity, package and ecosystem; 3 had no fixed_in. That is evidence for the rules, not a verification, and the status stays draft."

@@ -36,13 +36,15 @@ Status: `done-in-draft` = implemented in this draft; `in-progress`; `ready-for-a
 
 ## Phase 5: more sources, absence and combination
 
-- **T-18 Feed adapter with polite live fetching** [ready-for-agent] Blocked by: T-03. RSS/Atom Triggers run against a live URL honouring conditional requests and the polite interval.
+- **T-18 Feed adapter with polite live fetching** [in-progress] Blocked by: T-03. RSS/Atom Triggers run against a live URL honouring conditional requests and the polite interval.
 - **T-19 GitHub release and issue adapters** [ready-for-agent] Blocked by: T-03. GitHub Triggers run against the public API with conditional requests and no auth by default.
-- **T-20 Absence Triggers inside the runtime** [in-progress] Blocked by: T-03. The runtime evaluates Absence Triggers over the Event store on a schedule and emits one Event per overdue anchor, once.
-- **T-21 Combination Triggers** [ready-for-agent] Blocked by: T-20. A Trigger can fire when specified other Triggers' Events line up within a window.
-- **T-22 List-diff and content-hash observation methods** [ready-for-agent] Blocked by: T-18. Pages with no feed can be observed by id-diff of a list or a hash of a selected region, with ignore rules for noise.
+- **T-20 Absence Triggers inside the runtime** [done-in-draft] Blocked by: T-03. The runtime evaluates Absence Triggers over the Event store on a schedule and emits one Event per overdue anchor, once.
+- **T-21 Combination Triggers** [done-in-draft] Blocked by: T-20. A Trigger can fire when specified other Triggers' Events line up within a window.
+- **T-22 List-diff and content-hash observation methods** [done-in-draft] Blocked by: T-18. Pages with no feed can be observed by id-diff of a list or a hash of a selected region, with ignore rules for noise. Done in draft over injected page text; live fetching is T-18.
+- **T-24 Ten more draft Triggers: absence, combination, email, feed, list diff, content hash** [done-in-draft] Blocked by: T-18, T-20, T-21, T-22. application-no-response, backup-success-missing, payment-failed-not-recovered, flight-change-calendar-conflict, new-device-login, free-trial-ending, tax-form-1099-ready, github-advisory-critical-published, job-posting-new, terms-of-service-changed, each with positive and near-miss negative Samples.
+- **T-25 N-way combination: all-of / any-of over several Event types, and hour-level overlap** [ready-for-agent] Blocked by: T-21. A Trigger can require three or more Events, or any one of several, and flight-change-calendar-conflict can compare times, not only dates.
 - **T-23 Evaluation harness: Miss, False Alarm, Interruption, cost** [ready-for-agent] Blocked by: T-10. Per-Trigger metrics computed from labelled history so Triggers can be compared and regressions caught.
 
 ## Suggested order of work (frontier now)
 
-Done in draft: T-01, T-02, T-03, T-04, T-05, T-08, T-09. Partly done: T-10 (per-run stats table and the pure next_delay exist; not wired to a scheduler) and T-20 (pure evaluate_absence and sample-tester support exist; no runtime scheduling). Next frontier: T-06, T-07, T-10, T-12, T-16, T-17, T-18, T-19, T-20.
+Done in draft: T-01 to T-05, T-08, T-09, T-20 (anchor and heartbeat absence in `Runtime.run_derived`), T-21 (pairwise `a_and_b` / `a_and_not_b`), T-22 (list diff and content hash over injected page text), T-24. Partly done: T-10 (per-run stats table and the pure next_delay exist; not wired to a scheduler) and T-18 (RSS/Atom parsing, cursor and baseline done over an injected fetch; no live HTTP, conditional requests or polite-interval enforcement). Next frontier: T-06, T-07, T-10, T-12, T-16, T-17, T-18 (live fetch), T-19, T-25.

@@ -1,0 +1,27 @@
+{
+  "now": "2026-11-16T10:00:00Z",
+  "events": [
+    {
+      "source": "email",
+      "account": "demo",
+      "type": "job.application_submitted",
+      "id": "a1",
+      "time": "2026-11-01T09:00:00Z",
+      "fields": {
+        "company": "Example Robotics"
+      },
+      "raw_ref": null
+    },
+    {
+      "source": "email",
+      "account": "demo",
+      "type": "job.response_received",
+      "id": "r1",
+      "time": "2026-11-04T09:00:00Z",
+      "fields": {
+        "company": "Sample Labs"
+      },
+      "raw_ref": null
+    }
+  ]
+}
