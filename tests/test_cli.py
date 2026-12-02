@@ -52,3 +52,50 @@ def test_a_source_error_is_reported_with_a_nonzero_exit(tmp_path, capsys):
     bad = tmp_path / "bad.xml"
     bad.write_text("<rss><channel><item>")
     assert main(["run", str(ADV), str(bad), "--db", str(tmp_path / "s.sqlite"), "--now", "2026-12-02T12:00:00Z"]) == 1
+
+
+def test_run_live_fetches_through_the_polite_fetcher_and_second_run_is_conditional(tmp_path, capsys):
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import yaml
+    seen = []
+    feed = (b'<rss><channel><item><title>Big outage</title><guid>g1</guid><pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>')
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            seen.append((self.path, self.headers.get("If-None-Match"), self.headers.get("User-Agent")))
+            if self.path == "/feed.xml":
+                if self.headers.get("If-None-Match") == '"v1"':
+                    self.send_response(304)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("ETag", '"v1"')
+                self.send_header("Content-Length", str(len(feed)))
+                self.end_headers()
+                self.wfile.write(feed)
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        trig = {"spec_version": 1, "id": "live-demo", "source": "statuspage",
+                "observe": {"method": "feed_item", "url_template": "http://127.0.0.1:{port}/feed.xml", "params": {"port": "0"}},
+                "match": {"version": 1, "rules": {"field": "title", "op": "icontains", "value": "outage"}},
+                "event": {"type": "demo.outage", "summary": "{title}"}, "polite": {"min_interval": "PT0S"}}
+        y = tmp_path / "t.yaml"
+        y.write_text(yaml.safe_dump(trig))
+        args = ["run", str(y), "--live", "--param", f"port={srv.server_address[1]}", "--db", str(tmp_path / "s.sqlite"), "--now", "2026-12-02T12:00:00Z"]
+        assert main(args) == 0
+        assert [e["fields"]["summary"] for e in events(capsys)] == ["Big outage"]
+        assert main(args) == 0 and events(capsys) == []
+    finally:
+        srv.shutdown()
+    feeds = [s for s in seen if s[0] == "/feed.xml"]
+    assert feeds[0][1] is None and feeds[1][1] == '"v1"' and "agent-triggers" in feeds[0][2]
+    assert ("/robots.txt", None, feeds[0][2]) in seen
