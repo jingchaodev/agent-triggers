@@ -12,18 +12,44 @@
     "title": {"type": "string", "minLength": 3, "maxLength": 120},
     "description": {"type": "string", "minLength": 10},
     "tags": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9-]+$"}, "uniqueItems": true},
-    "source": {"type": "string", "enum": ["email", "github", "statuspage", "derived"], "description": "Source family; must equal the parent directory name."},
+    "source": {"type": "string", "enum": ["email", "github", "statuspage", "web", "derived"], "description": "Source family; must equal the parent directory name."},
     "alternatives": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"}, "description": "Sibling Triggers that detect the same real-world event by another method (ADR 0005)."},
 
     "observe": {
       "type": "object",
       "required": ["method"],
-      "properties": {"method": {"enum": ["native_event", "email_message", "feed_item", "json_item", "list_diff", "content_hash", "browser", "absence"]}},
+      "properties": {"method": {"enum": ["native_event", "email_message", "feed_item", "json_item", "list_diff", "content_hash", "browser", "absence", "combination"]}},
       "allOf": [
-        {"if": {"properties": {"method": {"const": "feed_item"}}}, "then": {"required": ["url_template"], "properties": {"url_template": {"type": "string"}, "params": {"type": "object"}}}},
+        {"if": {"properties": {"method": {"const": "feed_item"}}}, "then": {"required": ["url_template"], "properties": {"url_template": {"type": "string"}, "params": {"type": "object"},
+          "baseline_first_run": {"type": "boolean", "description": "Default false. When true the first run records the feed position and emits nothing, so enabling a Trigger on a feed with a long history is quiet."}}}},
         {"if": {"properties": {"method": {"const": "json_item"}}}, "then": {"required": ["url_template", "id_field", "time_field"], "properties": {"url_template": {"type": "string"}, "params": {"type": "object"}, "id_field": {"type": "string"}, "time_field": {"type": "string"}, "array_path": {"type": "string"}}}},
         {"if": {"properties": {"method": {"const": "email_message"}}}, "then": {"properties": {"mailbox_hint": {"type": "string"}}}},
-        {"if": {"properties": {"method": {"const": "absence"}}}, "then": {"required": ["anchor_event_type", "expect_event_type", "correlate_on", "within"], "properties": {"anchor_event_type": {"type": "string"}, "expect_event_type": {"type": "string"}, "correlate_on": {"type": "string"}, "within": {"$ref": "#/$defs/duration"}}}}
+        {"if": {"properties": {"method": {"const": "list_diff"}}}, "then": {"required": ["url_template", "item_regex"], "properties": {
+          "url_template": {"type": "string"}, "params": {"type": "object"},
+          "item_regex": {"type": "string", "description": "Regex with named groups; one match per row. Groups become Item fields."},
+          "id_group": {"type": "string", "description": "Named group that identifies a row (default: id)."},
+          "baseline_first_run": {"type": "boolean", "description": "Default true: the first run records the rows and emits nothing."},
+          "max_ids": {"type": "integer", "minimum": 1}}}},
+        {"if": {"properties": {"method": {"const": "content_hash"}}}, "then": {"required": ["url_template"], "properties": {
+          "url_template": {"type": "string"}, "params": {"type": "object"},
+          "region_regex": {"type": "string", "description": "Only this part of the page counts (group 1 if present, else the whole match)."},
+          "ignore": {"type": "array", "items": {"type": "string"}, "description": "Regexes removed from the text before hashing (timestamps, counters)."},
+          "number": {"type": "object", "required": ["regex"], "additionalProperties": false, "properties": {"regex": {"type": "string"}, "group": {"type": "integer", "minimum": 0}},
+                     "description": "Optional number extracted from the normalised text; exposed as Item fields number, previous_number, number_delta, number_delta_pct."}}}},
+        {"if": {"properties": {"method": {"const": "absence"}}}, "then": {"properties": {
+            "mode": {"enum": ["anchor", "heartbeat"]}, "anchor_event_type": {"type": "string"}, "expect_event_type": {"type": "string"},
+            "correlate_on": {"type": "string"}, "within": {"$ref": "#/$defs/duration"}, "every": {"$ref": "#/$defs/duration"}, "grace": {"$ref": "#/$defs/duration"}},
+          "required": ["expect_event_type"],
+          "if": {"required": ["mode"], "properties": {"mode": {"const": "heartbeat"}}},
+          "then": {"required": ["every"]},
+          "else": {"required": ["anchor_event_type", "correlate_on", "within"]}}},
+        {"if": {"properties": {"method": {"const": "combination"}}}, "then": {"required": ["mode", "within", "a", "b"], "properties": {
+            "mode": {"enum": ["a_and_b", "a_and_not_b"]}, "within": {"$ref": "#/$defs/duration"},
+            "order": {"enum": ["any", "a_first"]},
+            "a": {"$ref": "#/$defs/combination_side"}, "b": {"$ref": "#/$defs/combination_side"},
+            "correlate_on": {"type": "string"},
+            "correlate": {"type": "object", "required": ["a", "b"], "additionalProperties": false, "properties": {"a": {"type": "string"}, "b": {"type": "string"}}}},
+          "oneOf": [{"required": ["correlate_on"]}, {"required": ["correlate"]}]}}
       ]
     },
 
@@ -157,9 +183,11 @@
     }
   },
   "allOf": [
-    {"if": {"properties": {"observe": {"properties": {"method": {"const": "absence"}}}}}, "then": {"not": {"required": ["match"]}, "properties": {"source": {"const": "derived"}}}, "else": {"required": ["match"]}}
+    {"if": {"properties": {"observe": {"properties": {"method": {"enum": ["absence", "combination"]}}}}}, "then": {"not": {"required": ["match"]}, "properties": {"source": {"const": "derived"}}}, "else": {"required": ["match"]}}
   ],
   "$defs": {
+    "combination_side": {"type": "object", "required": ["event_type"], "additionalProperties": false, "properties": {
+      "event_type": {"type": "string"}, "where": {"$ref": "#/$defs/rule", "description": "Rule over the Event's fields."}}},
     "duration": {"type": "string", "pattern": "^P(?:[0-9]+D)?(?:T(?:[0-9]+H)?(?:[0-9]+M)?(?:[0-9]+S)?)?$", "description": "ISO 8601 duration subset: days, hours, minutes, seconds."},
     "leaf": {
       "type": "object",

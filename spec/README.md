@@ -2,7 +2,7 @@
 
 A Trigger is one YAML file validated by [`trigger.schema.json`](trigger.schema.json) plus the extra checks the sample tester adds (listed at the end). Vocabulary: [GLOSSARY.md](../GLOSSARY.md). Decisions: [docs/adr](../docs/adr).
 
-Layout: `triggers/<source>/<id>.yaml`, Samples in `triggers/<source>/<id>.samples/{positive,negative}/`. `<id>` is kebab-case and equals the `id` field. `<source>` is `email`, `github`, `statuspage` or `derived`, and equals the `source` field.
+Layout: `triggers/<source>/<id>.yaml`, Samples in `triggers/<source>/<id>.samples/{positive,negative}/`. `<id>` is kebab-case and equals the `id` field. `<source>` is `email`, `github`, `statuspage`, `web` or `derived`, and equals the `source` field.
 
 ## Anatomy
 
@@ -35,12 +35,15 @@ verification: {status: draft|verified|stale|broken, last_verified, verifier, evi
 |---|---|---|
 | 1 | `native_event` | Source pushes events (webhook). Schema slot reserved; no Trigger in this draft. |
 | 2 | `email_message` | Mail sent to a mailbox the Consumer can read. Item fields: `from`, `from_addr`, `from_domain`, `to`, `subject`, `message_id`, `list_id`, `has_list_unsubscribe`, `in_reply_to`, `body`. |
-| 3 | `feed_item` | One RSS `<item>` / Atom `<entry>`. Fields: `title`, `link`, `summary`, `categories`. Needs `url_template`. |
+| 3 | `feed_item` | A whole RSS 2.0 or Atom feed, one Item per `<item>` / `<entry>`. Fields: `title`, `link`, `summary` (description, summary or content), `categories` (text or Atom `term`). Item id is the guid / Atom `id` (else the link); time is `pubDate` / `published` (else `updated`, else the observation time). Needs `url_template`. Optional `baseline_first_run: true` records the feed position on the first run and emits nothing. DOCTYPE and entity declarations are refused. |
 | 3 | `json_item` | One element of a JSON list API. Fields are the object's own keys; `id_field` and `time_field` name the id and time. |
-| 4 | `list_diff` | Reserved. New ids on a list page. |
-| 5 | `content_hash` | Reserved. Hash of a selected region. |
+| 4 | `list_diff` | New ids on a list page that has no feed. Needs `url_template` and `item_regex` (named groups become Item fields; `id_group`, default `id`, names the row id). The Cursor is the set of ids ever seen (`max_ids`, default 1000), so removed rows never fire and returning rows are not new. `baseline_first_run` defaults to true. A page that matches no rows is a source error, never "everything was removed". |
+| 5 | `content_hash` | Change of a page region. Needs `url_template`; `region_regex` (group 1 else whole match) limits the text; `ignore` is a list of regexes removed before hashing (timestamps, counters). Scripts, styles, tags, entities and whitespace are normalised away. Optional `number: {regex, group}` extracts a number. On change one Item has fields `changed`, `hash`, `previous_hash`, `text` (first 2000 characters), and, with `number`, `number`, `previous_number`, `number_delta`, `number_delta_pct`, so a rule such as `{field: number, op: lt, value: 100}` is a threshold. The Item id embeds the observation time, so flipping back to an earlier version is a new Event. The first run is a baseline. A region that stops matching is a source error. |
 | 6 | `browser` | Reserved. Least reliable. |
-| derived | `absence` | Observes Events, not a Source. Needs `anchor_event_type`, `expect_event_type`, `correlate_on`, `within`. Its `source` must be `derived`, and it has no `match` block. |
+| derived | `absence` | Observes Events, not a Source. `mode: anchor` (default): needs `anchor_event_type`, `expect_event_type`, `correlate_on`, `within`. `mode: heartbeat`: needs `expect_event_type` and `every`, optional `grace`; fires when no expected Event has been seen for `every + grace`, once per lapse (counting starts at the Trigger's first run if none was ever seen). Its `source` must be `derived`, and it has no `match` block. |
+| derived | `combination` | Observes Events, not a Source. Needs `mode`, `within`, `a` and `b` (each `{event_type, where?}`, where `where` is a rule over the Event's fields) and a correlation: `correlate_on: field` or `correlate: {a: field_in_A, b: field_in_B}`. `a_and_b` fires when an A and a B with equal, non-empty correlation values were observed within `within` of each other (`order: any` default, or `a_first`); the earliest such B pairs with each A. The Event time is the later of the two. `a_and_not_b` fires once `within` has elapsed after an A that has no B (same correlation value, between A and A + `within`). Same `source: derived` and no-`match` rules as absence. Output fields: `correlation`, `a_id`, `a_time`, `a_<field>` for each field of A, and for `a_and_b` also `b_id`, `b_time`, `b_<field>`. |
+
+Derived Triggers (absence and combination) see only the fields an upstream Trigger lists in its `event.fields` (or extracts), so an upstream Trigger must export every correlation key. `within` is measured between Event observation times.
 
 A Trigger names one method (ADR 0005). Alternatives for the same real-world event are separate Triggers sharing an `event.type`, linked with `alternatives:`.
 
@@ -60,7 +63,10 @@ Each `samples.items[]` entry names one file under the Trigger's `.samples/` dire
 - `provenance`: `public`, `synthetic` or `sanitised`. Never raw private data.
 - `why`: one line. For negatives, prefer near misses from the same Source.
 - `expect_by_version`: `{"1": no_match, "2": match}`, what an older Rule Version did with this Sample. This documents Drift and is what a Backtest replays.
-- Absence Samples are JSON timelines `{now, events: [...]}`; a `match` means the absence fires.
+- Feed Samples are whole RSS/Atom files; a Sample matches when any entry matches.
+- `list_diff` and `content_hash` Samples are `.snap` files: a `--- previous ---` section and a `--- current ---` section, each a page body. The tester feeds both through the real adapter (baseline from `previous`, then diff against `current`); the Sample matches when the resulting Item(s) match. (Not `.yaml`, so the tester never mistakes a Sample for a Trigger.)
+- Absence and combination Samples are JSON timelines `{now, since?, events: [...]}`; `since` is the Trigger's start time for heartbeat absence. A `match` means the trigger fires. `fields` may name any field of the fired Event.
+- For non-derived Triggers `fields` names an extracted field or, failing that, an Item field.
 
 ### Verification
 
@@ -68,7 +74,7 @@ Each `samples.items[]` entry names one file under the Trigger's `.samples/` dire
 
 ## Extra checks beyond the JSON Schema (sample tester)
 
-id equals the file name; directory equals `source`; every listed Sample exists and every file in `.samples/` is listed; at least one positive and one negative; regexes compile; verification honesty rule above; the privacy lint (only reserved example domains, or domains the Trigger lists in `samples.public_sender_domains`, may appear as email addresses in any Sample); `expect_by_version` claims are executed against the retained Rule Versions.
+id equals the file name; directory equals `source`; every listed Sample exists and every file in `.samples/` is listed; at least one positive and one negative; regexes compile (including `item_regex`, `region_regex`, `ignore`, `number.regex`, and `id_group` must be a named group of `item_regex`); verification honesty rule above; the privacy lint (only reserved example domains, or domains the Trigger lists in `samples.public_sender_domains`, may appear as email addresses in any Sample); `expect_by_version` claims are executed against the retained Rule Versions.
 
 ## Versioning
 

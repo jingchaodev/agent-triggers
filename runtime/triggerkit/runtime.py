@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from .match import evaluate
 from .items import Item
+from .absence import evaluate_absence
+from .combine import evaluate_combination
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS cursors(trigger_id TEXT PRIMARY KEY, cursor TEXT);
@@ -100,6 +102,48 @@ class Runtime:
                              (tid, now, trigger.get("match", {}).get("version"), report.items_seen, report.prefilter_passed, report.matched))
                 conn.execute("INSERT INTO cursors(trigger_id,cursor) VALUES(?,?) ON CONFLICT(trigger_id) DO UPDATE SET cursor=excluded.cursor",
                              (tid, next_cursor))
+        finally:
+            conn.close()
+        return report
+
+    def run_derived(self, trigger: dict, now: str) -> RunReport:
+        """Evaluate an absence or combination trigger over Events that OTHER triggers emitted.
+
+        Idempotent: derived Events have deterministic ids and the (trigger, source, id) key dedupes them.
+        A heartbeat's start time is the cursor, recorded at its first run.
+        """
+        method = trigger["observe"]["method"]
+        if method not in ("absence", "combination"):
+            raise ValueError(f"run_derived needs an absence or combination trigger, got {method!r}")
+        tid = trigger["id"]
+        report = RunReport()
+        with self._connect() as c:
+            rows = c.execute("SELECT * FROM events WHERE trigger_id<>? ORDER BY seq", (tid,)).fetchall()
+        events = [{"source": r["source"], "account": r["account"], "type": r["type"], "id": r["id"], "time": r["time"],
+                   "fields": json.loads(r["fields"]), "raw_ref": r["raw_ref"]} for r in rows]
+        since = self.cursor(tid)
+        if method == "absence":
+            derived = evaluate_absence(trigger, events, now, since=since or now)
+        else:
+            derived = evaluate_combination(trigger, events, now)
+        conn = self._connect()
+        try:
+            with conn:
+                for ev in derived:
+                    fields = dict(ev["fields"])
+                    fields["summary"] = trigger["event"]["summary"].format_map(_Fmt(fields))
+                    ins = conn.execute(
+                        "INSERT OR IGNORE INTO events(trigger_id,source,id,type,account,time,fields,raw_ref,emitted_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                        (tid, ev["source"], ev["id"], ev["type"], ev["account"], ev["time"],
+                         json.dumps(fields, sort_keys=True), ev["raw_ref"], now))
+                    report.items_seen += 1
+                    if ins.rowcount:
+                        report.emitted += 1
+                        conn.execute("INSERT INTO outbox(trigger_id,event_id,created_at) VALUES(?,?,?)", (tid, ev["id"], now))
+                    else:
+                        report.duplicates += 1
+                if since is None:
+                    conn.execute("INSERT INTO cursors(trigger_id,cursor) VALUES(?,?)", (tid, now))
         finally:
             conn.close()
         return report

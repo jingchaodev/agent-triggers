@@ -27,11 +27,11 @@ The rank of a Trigger's Observation Method on the Fallback Ladder.
 _Avoid_: quality, confidence
 
 **Absence Trigger**:
-A Trigger that fires when an expected Event has not followed an anchor Event within a time window.
+A Trigger that fires when an expected Event has not followed an anchor Event within a time window, or (heartbeat) has not been seen for an interval.
 _Avoid_: timeout alert, missing-event rule
 
 **Combination Trigger**:
-A Trigger that fires when several other Triggers' Events line up under a condition.
+A Trigger that fires when two other Triggers' Events line up under a condition: an A and a B within a window, or an A and no B. N-way conditions are not yet defined.
 _Avoid_: composite, compound
 
 ### What flows

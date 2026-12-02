@@ -5,8 +5,9 @@ import re
 from pathlib import Path
 from triggerkit import spec as specmod
 from triggerkit.match import evaluate
-from triggerkit.sources import parse_sample
+from triggerkit.samples import sample_items
 from triggerkit.absence import evaluate_absence
+from triggerkit.combine import evaluate_combination
 import json
 
 
@@ -62,6 +63,7 @@ def _structure_problems(spec: dict, ypath: Path) -> list[str]:
                 out.append(f"sample {rel}: on disk but not listed in samples.items")
     out.extend(_verification_problems(spec["verification"]))
     out.extend(_regex_problems(spec))
+    out.extend(_observe_problems(spec))
     expects = {s["expect"] for s in spec["samples"]["items"]}
     if "match" not in expects:
         out.append("samples: need at least one positive (expect: match) sample")
@@ -113,18 +115,45 @@ def _regex_problems(spec: dict) -> list[str]:
     return out
 
 
-def _check_absence_sample(spec, s, path, report):
+def _check_derived_sample(spec, s, path, report):
+    """Absence and combination Samples are JSON timelines: {now, since?, events:[...]}."""
     timeline = json.loads(path.read_text())
-    fired = evaluate_absence(spec, timeline["events"], timeline["now"])
+    if spec["observe"]["method"] == "combination":
+        fired = evaluate_combination(spec, timeline["events"], timeline["now"])
+    else:
+        fired = evaluate_absence(spec, timeline["events"], timeline["now"], since=timeline.get("since"))
     if s["expect"] == "match" and not fired:
-        report.problems.append(f"sample {s['file']}: missed (expected the absence to fire, it did not)")
+        report.problems.append(f"sample {s['file']}: missed (expected the trigger to fire, it did not)")
     if s["expect"] == "no_match" and fired:
-        report.problems.append(f"sample {s['file']}: false alarm (absence fired but should not have)")
+        report.problems.append(f"sample {s['file']}: false alarm (trigger fired but should not have)")
     if s["expect"] == "match" and fired:
         for name, want in (s.get("fields") or {}).items():
             got = fired[0]["fields"].get(name)
             if got != want:
                 report.problems.append(f"sample {s['file']}: field {name!r} expected {want!r}, got {got!r}")
+
+
+def _observe_problems(spec: dict) -> list[str]:
+    obs, out = spec["observe"], []
+
+    def rx(label, pattern):
+        try:
+            return re.compile(pattern)
+        except re.error as e:
+            out.append(f"observe.{label}: invalid regex {pattern!r}: {e}")
+
+    if obs["method"] == "list_diff":
+        compiled = rx("item_regex", obs["item_regex"])
+        if compiled and obs.get("id_group", "id") not in compiled.groupindex:
+            out.append(f"observe.id_group {obs.get('id_group', 'id')!r} is not a named group of item_regex")
+    if obs["method"] == "content_hash":
+        if obs.get("region_regex"):
+            rx("region_regex", obs["region_regex"])
+        for i, pattern in enumerate(obs.get("ignore", [])):
+            rx(f"ignore[{i}]", pattern)
+        if obs.get("number"):
+            rx("number.regex", obs["number"]["regex"])
+    return out
 
 
 def check_path(path) -> list[TriggerReport]:
@@ -147,22 +176,29 @@ def _check_one(ypath: Path) -> TriggerReport:
     public = spec["samples"].get("public_sender_domains", [])
     for s in spec["samples"]["items"]:
         report.problems.extend(_privacy_problems(s["file"], (sdir / s["file"]).read_text(errors="replace"), public))
-        if spec["observe"]["method"] == "absence":
-            _check_absence_sample(spec, s, sdir / s["file"], report)
+        if spec["observe"]["method"] in ("absence", "combination"):
+            _check_derived_sample(spec, s, sdir / s["file"], report)
             continue
-        item = parse_sample(spec, sdir / s["file"])
-        out = evaluate(spec, item)
-        if s["expect"] == "match" and not out.matched:
+        try:
+            items = sample_items(spec, sdir / s["file"])
+        except Exception as exc:  # noqa: BLE001 - an unreadable sample is a problem to report, not a crash
+            report.problems.append(f"sample {s['file']}: unreadable: {exc}")
+            continue
+        outs = [evaluate(spec, item) for item in items]
+        hit = next((o for o in outs if o.matched), None)
+        matched = hit is not None
+        if s["expect"] == "match" and not matched:
             report.problems.append(f"sample {s['file']}: missed (expected match, got no match)")
-        if s["expect"] == "no_match" and out.matched:
+        if s["expect"] == "no_match" and matched:
             report.problems.append(f"sample {s['file']}: false alarm (expected no match, but it matched)")
         for ver, want in sorted((s.get("expect_by_version") or {}).items()):
-            got = evaluate(spec, item, version=int(ver)).matched
+            got = any(evaluate(spec, item, version=int(ver)).matched for item in items)
             if got != (want == "match"):
                 report.problems.append(f"sample {s['file']}: under rule version {ver} expected {want}, but it {'matched' if got else 'did not match'}")
-        if s["expect"] == "match" and out.matched:
+        if s["expect"] == "match" and hit:
+            item = items[outs.index(hit)]
             for name, want in (s.get("fields") or {}).items():
-                got = out.extracted.get(name)
+                got = hit.extracted.get(name, item.fields.get(name))
                 if got != want:
                     report.problems.append(f"sample {s['file']}: field {name!r} expected {want!r}, got {got!r}")
     return report

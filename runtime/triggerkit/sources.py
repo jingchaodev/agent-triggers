@@ -46,30 +46,102 @@ def _iso(value: str) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def parse_feed_item(path: Path) -> Item:
-    """One RSS <item> or Atom <entry> per file. Sample files are trusted-small; see CONTRIBUTING on XML limits."""
-    import xml.etree.ElementTree as ET
-    root = ET.fromstring(Path(path).read_text())
+class SourceError(Exception):
+    """A Source could not be read or no longer looks as expected. The runtime commits nothing."""
 
-    def text(*names):
-        for el in root.iter():
-            local = el.tag.rsplit("}", 1)[-1]
-            if local in names and (el.text or "").strip():
-                return el.text.strip()
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _entry_fields(entry, fallback_time: str) -> Item:
+    kids = list(entry)
+
+    def text(*names):  # first name in priority order that has text
+        for name in names:
+            for el in kids:
+                if _local(el.tag) == name and (el.text or "").strip():
+                    return el.text.strip()
         return ""
 
     link = text("link")
     if not link:
-        for el in root.iter():
-            if el.tag.rsplit("}", 1)[-1] == "link" and el.get("href"):
+        for el in kids:
+            if _local(el.tag) == "link" and el.get("href") and el.get("rel", "alternate") == "alternate":
                 link = el.get("href")
+                break
     guid = text("guid", "id") or link
+    stamp = text("pubDate", "published", "date", "updated")
     fields = {
         "title": text("title"), "link": link,
         "summary": text("description", "summary", "content"),
-        "categories": [el.text.strip() for el in root.iter() if el.tag.rsplit("}", 1)[-1] == "category" and el.text],
+        "categories": [(el.get("term") or el.text or "").strip() for el in kids
+                       if _local(el.tag) == "category" and (el.get("term") or (el.text or "").strip())],
     }
-    return Item(id=guid, time=_iso(text("pubDate", "published", "updated")), fields=fields)
+    return Item(id=guid, time=_iso(stamp) if stamp else fallback_time, fields=fields)
+
+
+def parse_feed(text: str, fallback_time: str) -> list[Item]:
+    """Parse a whole RSS 2.0 or Atom feed (or a single <item>/<entry>) into Items.
+
+    DOCTYPE and entity declarations are refused (entity-expansion attacks); feeds do not need them.
+    """
+    import xml.etree.ElementTree as ET
+    if "<!DOCTYPE" in text or "<!ENTITY" in text:
+        raise SourceError("feed rejected: DOCTYPE/ENTITY declarations are not allowed")
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as exc:
+        raise SourceError(f"feed is not well-formed XML: {exc}") from exc
+    entries = [root] if _local(root.tag) in ("item", "entry") else [e for e in root.iter() if _local(e.tag) in ("item", "entry")]
+    if not entries:
+        raise SourceError("feed contains no <item> or <entry> elements")
+    return [_entry_fields(e, fallback_time) for e in entries]
+
+
+def parse_feed_item(path: Path) -> Item:
+    """Sample helper: first entry of a file (single item or whole feed)."""
+    return parse_feed(Path(path).read_text(), fallback_time="1970-01-01T00:00:00Z")[0]
+
+
+class _CursorSource:
+    """Shared fetch(cursor) for adapters that list Items with (time, id) ordering; cursor is '<time>|<id>'."""
+
+    def __init__(self, account: str):
+        self.account = account
+
+    def _all_items(self) -> list[Item]:
+        raise NotImplementedError
+
+    def fetch(self, cursor: str | None):
+        items = sorted(self._all_items(), key=lambda i: (i.time, i.id))
+        if cursor is not None:
+            seen = tuple(cursor.split("|", 1))
+            items = [i for i in items if (i.time, i.id) > seen]
+        return iter(items), (f"{items[-1].time}|{items[-1].id}" if items else cursor)
+
+
+class FeedSource(_CursorSource):
+    """RSS/Atom adapter. `get_text` is injected (a file read in tests, an HTTP GET in a Consumer), so the
+    adapter itself never touches the network."""
+
+    def __init__(self, get_text, account: str, observed_at: str, baseline_first_run: bool = False):
+        super().__init__(account)
+        self._get_text = get_text
+        self._observed_at = observed_at
+        self._baseline = baseline_first_run
+
+    def fetch(self, cursor):
+        items, nxt = super().fetch(cursor)
+        return (iter([]), nxt) if (cursor is None and self._baseline) else (items, nxt)
+
+    def _all_items(self) -> list[Item]:
+        return parse_feed(self._get_text(), fallback_time=self._observed_at)
+
+
+class FeedFileSource(FeedSource):
+    def __init__(self, path: Path, account: str, observed_at: str, baseline_first_run: bool = False):
+        super().__init__(lambda: Path(path).read_text(), account, observed_at, baseline_first_run)
 
 
 def parse_json_item(path: Path, id_field: str, time_field: str) -> Item:
