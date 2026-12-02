@@ -2,25 +2,37 @@ spec_version: 1
 id: cloud-status-incident-opened
 title: Cloud status page incident opened
 description: >-
-  Fires when an Atlassian-Statuspage-style RSS feed shows a new incident whose latest update is
-  Investigating or Identified. Resolved notices and scheduled maintenance do not fire.
+  Fires when an Atlassian-Statuspage-style RSS feed (history.rss) shows an incident whose latest update is
+  Investigating, Identified, Monitoring or a generic Update, that is, an incident that is not resolved. It fires
+  once per incident, the first time the incident is seen unresolved. Resolved incidents and scheduled
+  maintenance do not fire.
 tags: [status-page, ops, rss]
 source: statuspage
 alternatives: []
 observe:
   method: feed_item
   url_template: https://{host}/history.rss
-  params: {host: status.example.com}
+  params: {host: www.githubstatus.com}
 match:
-  version: 1
+  version: 2
   rules:
     all:
       - field: summary
         op: regex
-        value: '(?s)^\s*<p>(?:<small>[^<]*</small>)?\s*(?:<br\s*/?>)?\s*<strong>(?:Investigating|Identified)</strong>'
+        value: '(?s)^\s*<p>\s*(?:<small>(?:(?!</small>).)*</small>)?\s*(?:<br\s*/?>)?\s*<strong>(?:Investigating|Identified|Monitoring|Update)</strong>'
       - not: {field: title, op: icontains, value: maintenance}
   extract:
     status: {from: summary, regex: '<strong>([A-Za-z]+)</strong>', group: 1}
+match_history:
+  - version: 1
+    retired_on: '2026-12-02'
+    reason: 'Live feed check: the date stamp contains <var> tags, so <small>[^<]*</small> never matched, and open incidents often have a generic Update (or Monitoring) as their newest status.'
+    rules:
+      all:
+        - field: summary
+          op: regex
+          value: '(?s)^\s*<p>(?:<small>[^<]*</small>)?\s*(?:<br\s*/?>)?\s*<strong>(?:Investigating|Identified)</strong>'
+        - not: {field: title, op: icontains, value: maintenance}
 event:
   type: cloud.incident_opened
   summary: 'Status incident ({status}): {title}'
@@ -35,12 +47,17 @@ samples:
     - {file: positive/identified.xml, expect: match, provenance: synthetic, why: 'newest update is Identified', fields: {status: Identified}}
     - {file: negative/resolved.xml, expect: no_match, provenance: synthetic, why: 'same incident later: Resolved'}
     - {file: negative/maintenance.xml, expect: no_match, provenance: synthetic, why: 'scheduled maintenance is not an incident'}
+    - {file: positive/live-open-incident-update.xml, expect: match, provenance: public, why: 'trimmed public item from the GitHub status feed (2026-12-02): open incident whose newest update is a generic Update, with the real <var> date markup', fields: {status: Update}, expect_by_version: {'1': no_match, '2': match}}
+    - {file: negative/live-resolved-incident.xml, expect: no_match, provenance: public, why: 'trimmed public item from the GitHub status feed (2026-12-02): newest update is Resolved', expect_by_version: {'1': no_match, '2': no_match}}
 verification:
-  status: draft
-  last_verified: null
-  verifier: null
-  evidence: [synthetic_samples]
+  status: verified
+  last_verified: '2026-12-02'
+  verifier: agent-triggers contributors
+  evidence: [synthetic_samples, public_samples, live_observed]
   known_failures:
-    - 'Samples are modelled on the public Statuspage RSS shape from memory, not copied from a live page.'
-    - 'Assumes the newest update is the first <strong> status word in the description; unverified on a live feed.'
-    - 'One incident re-appearing with a new status is the same guid, so only the first sighting fires (updates are out of scope).'
+    - 'Live 2026-12-02 against https://www.githubstatus.com/history.rss (Statuspage): rule v2 emitted the 1 open incident (newest status Update) and none of 24 resolved ones, equal to an independent first-status-word recount; a re-run emitted nothing (HTTP 304). Rule v1 matched 0 on the same feed, so it was retired (see match_history). A second feed (discordstatus.com, all resolved) emitted nothing.'
+    - 'githubstatus.com answers roughly one request in three with an AWS WAF CAPTCHA page (HTTP 405, x-amzn-waf-action: captcha), observed 2026-12-02 with a plain User-Agent and with a browser one. The fetcher treats it as a failed fetch and the scheduler retries later; it does not try to defeat the challenge. Expect intermittent errors on this host, and other Statuspage pages behind the same WAF (several returned 405 at times).'
+    - 'Not observed live: an incident passing through Investigating or Identified; the open one seen was in a generic Update state. Those words are covered by synthetic samples only.'
+    - 'Statuspage pages with other wording or a custom status page (for example incident.io feeds, which use ''Status: Resolved'') do not fit this rule.'
+    - 'One incident re-appearing with a new status is the same guid, so only the first sighting fires (updates are out of scope). An incident first seen already resolved never fires.'
+    - 'The synthetic samples are modelled on the real shape; the two public samples are trimmed copies of real items.'

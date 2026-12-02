@@ -11,7 +11,7 @@ observe:
   url_template: https://api.github.com/repos/{owner}/{repo}/releases
   id_field: id
   time_field: published_at
-  params: {owner: example-owner, repo: example-repo}
+  params: {owner: cli, repo: cli}
 match:
   version: 1
   rules:
@@ -33,10 +33,13 @@ samples:
     - {file: negative/prerelease.json, expect: no_match, provenance: synthetic, why: 'same shape with prerelease=true'}
     - {file: negative/draft.json, expect: no_match, provenance: synthetic, why: 'unpublished draft'}
 verification:
-  status: draft
-  last_verified: null
-  verifier: null
+  status: verified
+  last_verified: '2026-12-02'
+  verifier: agent-triggers contributors
   evidence: [public_samples, live_observed]
   known_failures:
-    - 'Field names (id, tag_name, name, draft, prerelease, published_at, html_url) were observed on a live public release on 2026-12-02; the Trigger itself has not run against a live repo.'
+    - 'Live 2026-12-02 against https://api.github.com/repos/cli/cli/releases (unauthenticated): 30 releases returned, 30 emitted (all stable, equal to the independent count); the newest was v2.106.0 (published 2026-11-25); a re-run was a conditional request (HTTP 304) and emitted nothing.'
+    - 'Not observed live: a draft or pre-release (the page of 30 held none); those negatives are synthetic.'
+    - 'Not observed live: a release appearing between two polls (none in the minutes the check ran).'
     - 'Edits to an already-published release (e.g. later marked pre-release) are not re-emitted.'
+    - 'The unauthenticated GitHub API allows 60 requests per hour per IP; conditional requests that return 304 do not count against it, but a shared IP can still hit the limit (the fetcher honours Retry-After).'

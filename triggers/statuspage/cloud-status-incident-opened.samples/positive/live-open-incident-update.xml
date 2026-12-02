@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>GitHub Status - Incident History</title>
+    <link>https://www.githubstatus.com</link>
+    <description>Statuspage</description>
+    <item>
+      <title>Disruption with some GitHub services</title>
+      <description>
+&lt;p&gt; &lt;small&gt;Dec &lt;var data-var=&apos;date&apos;&gt; 2&lt;/var&gt;, &lt;var data-var=&apos;time&apos;&gt;22:25&lt;/var&gt; UTC&lt;/small&gt;&lt;br&gt; &lt;strong&gt;Update&lt;/strong&gt; - We are investigating delays in notification delivery. Some notifications, including email, web and mobile notifications, may arrive more than an hour late. We are working to process the backlog and will provide another update within 30 minutes. &lt;/p&gt; &lt;p&gt; &lt;small&gt;Dec &lt;var data-var=&apos;date&apos;&gt; 2&lt;/var&gt;, &lt;var data-var=&apos;time&apos;&gt;22:24&lt;/var&gt; UTC&lt;/small&gt;&lt;br&gt; &lt;strong&gt;Investigating&lt;/strong&gt; - We are investigating reports of impacted performance for some GitHub services. &lt;/p&gt;
+</description>
+      <pubDate>Wed, 02 Dec 2026 22:25:05 +0000</pubDate>
+      <link>https://www.githubstatus.com/incidents/fz3np48rbd0h</link>
+      <guid>https://www.githubstatus.com/incidents/fz3np48rbd0h</guid>
+    </item>
+  </channel>
+</rss>

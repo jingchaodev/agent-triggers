@@ -40,14 +40,15 @@ samples:
     - {file: negative/malware-critical.xml, expect: no_match, provenance: synthetic, why: 'critical malware-in-package entry (CWE-506) must not fire'}
     - {file: negative/moderate-only.xml, expect: no_match, provenance: synthetic, why: 'moderate and low entries only'}
 verification:
-  status: draft
-  last_verified: null
-  verifier: null
-  evidence: [synthetic_samples]
+  status: verified
+  last_verified: '2026-12-02'
+  verifier: agent-triggers contributors
+  evidence: [synthetic_samples, live_observed]
   known_failures:
-    - "Feed shape was observed on 2026-12-02 (Atom, tag: ids, html-escaped content with Affected Packages definition lists, no per-entry link element); the sample files are synthetic entries written in that shape, not captured entries."
-    - "An advisory updated after publication is not emitted again: Events are deduplicated by advisory id and ordered by publication time."
-    - "Severity is read from the first affected-package block; advisories with mixed severities per package report the first one."
-    - "The feed is capped at roughly the 900 newest advisories; a long outage can miss entries."
-    - "Alternative signal not implemented here: the REST advisories endpoint as a json_item source."
-    - "One-off check, not part of the tests: on 2026-12-02 the rules were run once over a downloaded copy of the live feed (911 entries) and matched 121 entries (critical and high, malware excluded), every match yielding ghsa, severity, package and ecosystem; 3 had no fixed_in. That is evidence for the rules, not a verification, and the status stays draft."
+    - 'Live 2026-12-02 (see docs/verification/2026-12-02.md): through the polite fetcher the real feed returned 917 entries; the Trigger emitted 125, equal to an independent ElementTree recount of critical or high, non-malware entries; every Event was critical or high; a re-run was a conditional request (HTTP 304) and emitted nothing. First-run baseline emitted nothing.'
+    - 'The sample files are synthetic entries written in the observed feed shape, not captured entries.'
+    - 'An advisory updated after publication is not emitted again: Events are deduplicated by advisory id and ordered by publication time.'
+    - 'Severity is read from the first affected-package block; advisories with mixed severities per package report the first one.'
+    - 'The feed is capped at roughly the 900 newest advisories (about 4 MB per full fetch); a long outage can miss entries.'
+    - 'Alternative signal not implemented here: the REST advisories endpoint as a json_item source.'
+    - 'Not observed: a brand-new advisory appearing between two live polls (the real feed gained none in the minutes the check ran). Incremental behaviour is covered by the adapter''s unit tests.'

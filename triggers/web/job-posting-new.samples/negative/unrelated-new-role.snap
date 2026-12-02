@@ -1,11 +1,86 @@
 --- previous ---
-<ul class="jobs">
-<li class="job"><a href="/jobs/101">Staff Software Engineer</a> <span class="loc">Remote</span></li>
-<li class="job"><a href="/jobs/102">Office Coordinator</a> <span class="loc">Austin</span></li>
-</ul>
+{
+ "jobs": [
+  {
+   "absolute_url": "https://boards.example.com/demo/jobs/101",
+   "id": 101,
+   "title": "Staff Software Engineer",
+   "location": {
+    "name": "Remote"
+   },
+   "updated_at": "2026-12-01T09:00:00-05:00",
+   "first_published": "2026-11-20T09:00:00-05:00"
+  },
+  {
+   "absolute_url": "https://boards.example.com/demo/jobs/102",
+   "id": 102,
+   "title": "Office Coordinator",
+   "location": {
+    "name": "Austin"
+   },
+   "updated_at": "2026-12-01T09:00:00-05:00",
+   "first_published": "2026-11-20T09:00:00-05:00"
+  },
+  {
+   "absolute_url": "https://boards.example.com/demo/jobs/103",
+   "id": 103,
+   "title": "Data Analyst",
+   "location": {
+    "name": "Berlin"
+   },
+   "updated_at": "2026-12-01T09:00:00-05:00",
+   "first_published": "2026-11-20T09:00:00-05:00"
+  }
+ ],
+ "meta": {
+  "total": 3
+ }
+}
 --- current ---
-<ul class="jobs">
-<li class="job"><a href="/jobs/101">Staff Software Engineer</a> <span class="loc">Remote</span></li>
-<li class="job"><a href="/jobs/102">Office Coordinator</a> <span class="loc">Austin</span></li>
-<li class="job"><a href="/jobs/105">Warehouse Associate</a> <span class="loc">Reno</span></li>
-</ul>
+{
+ "jobs": [
+  {
+   "absolute_url": "https://boards.example.com/demo/jobs/101",
+   "id": 101,
+   "title": "Staff Software Engineer",
+   "location": {
+    "name": "Remote"
+   },
+   "updated_at": "2026-12-01T09:00:00-05:00",
+   "first_published": "2026-11-20T09:00:00-05:00"
+  },
+  {
+   "absolute_url": "https://boards.example.com/demo/jobs/102",
+   "id": 102,
+   "title": "Office Coordinator",
+   "location": {
+    "name": "Austin"
+   },
+   "updated_at": "2026-12-01T09:00:00-05:00",
+   "first_published": "2026-11-20T09:00:00-05:00"
+  },
+  {
+   "absolute_url": "https://boards.example.com/demo/jobs/103",
+   "id": 103,
+   "title": "Data Analyst",
+   "location": {
+    "name": "Berlin"
+   },
+   "updated_at": "2026-12-01T09:00:00-05:00",
+   "first_published": "2026-11-20T09:00:00-05:00"
+  },
+  {
+   "absolute_url": "https://boards.example.com/demo/jobs/105",
+   "id": 105,
+   "title": "Office Manager",
+   "location": {
+    "name": "Austin"
+   },
+   "updated_at": "2026-12-01T09:00:00-05:00",
+   "first_published": "2026-11-20T09:00:00-05:00"
+  }
+ ],
+ "meta": {
+  "total": 4
+ }
+}

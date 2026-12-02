@@ -9,7 +9,8 @@ tags: [legal, web, content-hash]
 source: web
 observe:
   method: content_hash
-  url_template: 'https://service.example.com/terms'
+  url_template: '{terms_url}'
+  params: {terms_url: 'https://www.mozilla.org/en-US/about/legal/terms/mozilla/'}
   region_regex: '(?s)<main[^>]*>(.*?)</main>'
   ignore:
     - '(?i)last (?:updated|modified|revised)\s*:?\s*(?:[A-Z][a-z]+ \d{1,2}, \d{4}|\d{1,2} [A-Z][a-z]+ \d{4}|\d{4}-\d{2}-\d{2})'
@@ -33,13 +34,15 @@ samples:
     - {file: negative/footer-script-markup.snap, expect: no_match, provenance: synthetic, why: 'footer year, script and extra markup changed outside the text'}
     - {file: negative/whitespace-only.snap, expect: no_match, provenance: synthetic, why: 'reflowed whitespace'}
 verification:
-  status: draft
-  last_verified: null
-  verifier: null
-  evidence: [synthetic_samples]
+  status: verified
+  last_verified: '2026-12-02'
+  verifier: agent-triggers contributors
+  evidence: [synthetic_samples, live_observed]
   known_failures:
-    - "Only the changed flag and hashes are emitted; the Event does not say WHAT changed (no stored previous text)."
-    - "region_regex assumes the legal text lives in a <main> element; pages without one fail loudly."
-    - "A page that varies per visitor (cookie banners inside main, A/B text) causes false changes."
-    - "Pages rendered by JavaScript need the browser method, which is not implemented."
-    - "The optional extracted-number threshold of content_hash is not used by this trigger."
+    - 'Live 2026-12-02 against https://www.mozilla.org/en-US/about/legal/terms/mozilla/: baseline recorded a hash and emitted nothing; a re-check was a conditional request (HTTP 304) with an unchanged hash and no event.'
+    - 'SIMULATED, not observed: the page did not change during the check. The positive path was exercised on the live HTML with one sentence added, run through the adapter against the real stored baseline (1 event); a change confined to <script> contents emitted nothing. A real edit of this page has not been seen.'
+    - 'Only the changed flag and hashes are emitted; the Event does not say WHAT changed (no stored previous text).'
+    - 'region_regex assumes the legal text lives in a <main> element; pages without one fail loudly.'
+    - 'A page that varies per visitor (cookie banners inside main, A/B text) causes false changes.'
+    - 'Pages rendered by JavaScript need the browser method, which is not implemented.'
+    - 'The optional extracted-number threshold of content_hash is not used by this trigger.'
