@@ -175,3 +175,32 @@ def test_unknown_id_group_and_bad_regexes_are_reported(tmp_path):
     bad3 = copy.deepcopy(HASH_SPEC)
     bad3["observe"]["ignore"] = ["[bad"]
     assert any("ignore" in p for p in schema_problems(tmp_path / "c", bad3, "web"))
+
+
+JSON_LIST_SPEC = spec("demo-json-jobs", "web",
+                      {"method": "list_diff", "url_template": "https://example.com/{board}/jobs", "params": {"board": "demo"}, "format": "json",
+                       "array_path": "jobs", "id_field": "id"}, "jobs.posting_new",
+                      {"version": 1, "rules": {"field": "location.name", "op": "icontains", "value": "remote"}},
+                      SAMPLES("positive/new.snap", "negative/same.snap"))
+
+
+def jobs_json(*rows):
+    return json.dumps({"jobs": [{"id": i, "title": t, "location": {"name": loc}} for i, t, loc in rows]})
+
+
+def test_json_list_diff_snapshot_samples_and_schema(tmp_path):
+    files = {"positive/new.snap": snap(jobs_json((1, "A", "Berlin")), jobs_json((1, "A", "Berlin"), (2, "B", "Remote, EU"))),
+             "negative/same.snap": snap(jobs_json((1, "A", "Berlin")), jobs_json((1, "A", "Berlin"), (2, "B", "Austin")))}
+    assert run(tmp_path, JSON_LIST_SPEC, files, "web") == []
+
+
+def test_json_list_diff_requires_id_field_and_regex_mode_still_requires_item_regex(tmp_path):
+    bad = copy.deepcopy(JSON_LIST_SPEC)
+    del bad["observe"]["id_field"]
+    assert any("id_field" in p for p in schema_problems(tmp_path / "a", bad, "web"))
+    bad2 = copy.deepcopy(JSON_LIST_SPEC)
+    bad2["observe"]["format"] = "regex"
+    assert any("item_regex" in p for p in schema_problems(tmp_path / "b", bad2, "web"))
+    bad3 = copy.deepcopy(JSON_LIST_SPEC)
+    bad3["observe"]["format"] = "xml"
+    assert schema_problems(tmp_path / "c", bad3, "web")

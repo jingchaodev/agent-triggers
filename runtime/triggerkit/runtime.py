@@ -30,9 +30,20 @@ CREATE TABLE IF NOT EXISTS run_stats(
 """
 
 
-class _Fmt(dict):
-    def __missing__(self, key):
-        return "{" + key + "}"
+_PLACEHOLDER = __import__("re").compile(r"\{([A-Za-z_][A-Za-z0-9_.]*)\}")
+
+
+def render_summary(template: str, fields: dict) -> str:
+    """Fill {name} and {dotted.path} placeholders from fields; unknown placeholders stay as written."""
+    def fill(m):
+        node = fields
+        for part in m.group(1).split("."):
+            if isinstance(node, dict) and part in node:
+                node = node[part]
+            else:
+                return m.group(0)
+        return str(node)
+    return _PLACEHOLDER.sub(fill, template)
 
 
 @dataclass
@@ -44,6 +55,7 @@ class RunReport:
     duplicates: int = 0
     item_errors: list = field(default_factory=list)
     error: str | None = None
+    exception: Exception | None = None  # the source exception behind `error`, for callers that react to its type
 
 
 class Runtime:
@@ -67,6 +79,7 @@ class Runtime:
             items = list(items_iter)  # fully consumed BEFORE any write: a mid-stream failure commits nothing
         except Exception as exc:  # noqa: BLE001 - any source failure must be contained and reported
             report.error = f"{type(exc).__name__}: {exc}"
+            report.exception = exc
             return report
 
         planned: list[tuple[Item, dict]] = []
@@ -131,7 +144,7 @@ class Runtime:
             with conn:
                 for ev in derived:
                     fields = dict(ev["fields"])
-                    fields["summary"] = trigger["event"]["summary"].format_map(_Fmt(fields))
+                    fields["summary"] = render_summary(trigger["event"]["summary"], fields)
                     ins = conn.execute(
                         "INSERT OR IGNORE INTO events(trigger_id,source,id,type,account,time,fields,raw_ref,emitted_at) VALUES(?,?,?,?,?,?,?,?,?)",
                         (tid, ev["source"], ev["id"], ev["type"], ev["account"], ev["time"],
@@ -154,7 +167,7 @@ class Runtime:
         for name in trigger["event"].get("fields", []):
             if name in item.fields:
                 fields[name] = item.fields[name]
-        fields["summary"] = trigger["event"]["summary"].format_map(_Fmt({**item.fields, **extracted}))
+        fields["summary"] = render_summary(trigger["event"]["summary"], {**item.fields, **extracted})
         return fields
 
     # ---- inspection / maintenance --------------------------------------------------------------

@@ -14,7 +14,7 @@ import html
 import json
 import re
 from .items import Item
-from .sources import SourceError
+from .sources import SourceError, json_array
 
 _SCRIPT_STYLE = re.compile(r"(?is)<(script|style)\b.*?</\1\s*>")
 _TAGS = re.compile(r"(?s)<[^>]+>")
@@ -27,22 +27,34 @@ class ListDiffSource:
     def __init__(self, get_text, observe: dict, account: str, observed_at: str):
         self.account = account
         self._get_text = get_text
-        self._rx = re.compile(observe["item_regex"])
-        self._id_group = observe.get("id_group", "id")
-        if self._id_group not in self._rx.groupindex:
-            raise ValueError(f"id_group {self._id_group!r} is not a named group of item_regex")
+        self._obs = observe
+        self._json = observe.get("format", "regex") == "json"
+        if self._json:
+            self._id_group = observe["id_field"]
+        else:
+            self._rx = re.compile(observe["item_regex"])
+            self._id_group = observe.get("id_group", "id")
+            if self._id_group not in self._rx.groupindex:
+                raise ValueError(f"id_group {self._id_group!r} is not a named group of item_regex")
         self._baseline = observe.get("baseline_first_run", True)
         self._max = int(observe.get("max_ids", 1000))
         self._at = observed_at
 
     def fetch(self, cursor: str | None):
         rows: dict[str, Item] = {}
-        for m in self._rx.finditer(self._get_text()):
-            fields = {k: (v if v is not None else "") for k, v in m.groupdict().items()}
-            rid = fields[self._id_group]
-            rows.setdefault(rid, Item(id=rid, time=self._at, fields=fields))
-        if not rows:
-            raise SourceError("list page matched no rows (page layout may have changed; item_regex needs repair)")
+        if self._json:
+            for row in json_array(self._get_text(), self._obs.get("array_path")):
+                if not isinstance(row, dict) or self._id_group not in row:
+                    raise SourceError(f"list element without id field {self._id_group!r}")
+                rid = str(row[self._id_group])
+                rows.setdefault(rid, Item(id=rid, time=self._at, fields=row))
+        else:
+            for m in self._rx.finditer(self._get_text()):
+                fields = {k: (v if v is not None else "") for k, v in m.groupdict().items()}
+                rid = fields[self._id_group]
+                rows.setdefault(rid, Item(id=rid, time=self._at, fields=fields))
+            if not rows:
+                raise SourceError("list page matched no rows (page layout may have changed; item_regex needs repair)")
         seen = json.loads(cursor) if cursor else []
         new = [it for rid, it in rows.items() if rid not in set(seen)]
         merged = (seen + [it.id for it in new])[-self._max:]

@@ -142,7 +142,7 @@ def _observe_problems(spec: dict) -> list[str]:
         except re.error as e:
             out.append(f"observe.{label}: invalid regex {pattern!r}: {e}")
 
-    if obs["method"] == "list_diff":
+    if obs["method"] == "list_diff" and obs.get("format", "regex") == "regex":
         compiled = rx("item_regex", obs["item_regex"])
         if compiled and obs.get("id_group", "id") not in compiled.groupindex:
             out.append(f"observe.id_group {obs.get('id_group', 'id')!r} is not a named group of item_regex")

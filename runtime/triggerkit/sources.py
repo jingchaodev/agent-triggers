@@ -9,15 +9,23 @@ from pathlib import Path
 from .items import Item
 
 
-def parse_eml(path: Path) -> Item:
-    msg = email.message_from_bytes(Path(path).read_bytes(), policy=policy.default)
+def parse_eml_bytes(data: bytes, fallback_time: str | None = None, fallback_id: str | None = None) -> Item:
+    """RFC 822 message bytes -> the email Item shape. Missing Date or Message-ID use the fallbacks (else raise)."""
+    msg = email.message_from_bytes(data, policy=policy.default)
     name, addr = parseaddr(str(msg.get("From", "")))
     body_part = msg.get_body(preferencelist=("plain", "html"))
     body = body_part.get_content() if body_part is not None else ""
     if body_part is not None and body_part.get_content_type() == "text/html":
         body = re.sub(r"<[^>]+>", " ", body)
-    mid = str(msg.get("Message-ID", "")).strip().strip("<>")
-    when = parsedate_to_datetime(str(msg["Date"])).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    mid = str(msg.get("Message-ID", "")).strip().strip("<>") or fallback_id
+    if not mid:
+        raise ValueError("message has no Message-ID")
+    if msg.get("Date"):
+        when = parsedate_to_datetime(str(msg["Date"])).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    elif fallback_time:
+        when = fallback_time
+    else:
+        raise ValueError("message has no Date")
     fields = {
         "from": str(msg.get("From", "")),
         "from_addr": addr.lower(),
@@ -31,6 +39,10 @@ def parse_eml(path: Path) -> Item:
         "body": body.strip(),
     }
     return Item(id=mid, time=when, fields=fields)
+
+
+def parse_eml(path: Path) -> Item:
+    return parse_eml_bytes(Path(path).read_bytes())
 
 
 def _iso(value: str) -> str:
@@ -121,6 +133,23 @@ class _CursorSource:
         return iter(items), (f"{items[-1].time}|{items[-1].id}" if items else cursor)
 
 
+class JsonListSource(_CursorSource):
+    """json_item adapter: each element of a JSON list (the root, or `array_path`) is an Item; fields are its own keys.
+    `get_text` is injected, so the adapter never touches the network."""
+
+    def __init__(self, get_text, observe: dict, account: str, observed_at: str):
+        super().__init__(account)
+        self._get_text, self._obs, self._at = get_text, observe, observed_at
+
+    def _all_items(self) -> list[Item]:
+        out = []
+        for row in json_array(self._get_text(), self._obs.get("array_path")):
+            if not isinstance(row, dict) or self._obs["id_field"] not in row:
+                raise SourceError(f"list element without id field {self._obs['id_field']!r}")
+            out.append(Item(id=str(row[self._obs["id_field"]]), time=json_time(row.get(self._obs["time_field"]), self._at), fields=row))
+        return out
+
+
 class FeedSource(_CursorSource):
     """RSS/Atom adapter. `get_text` is injected (a file read in tests, an HTTP GET in a Consumer), so the
     adapter itself never touches the network."""
@@ -142,6 +171,31 @@ class FeedSource(_CursorSource):
 class FeedFileSource(FeedSource):
     def __init__(self, path: Path, account: str, observed_at: str, baseline_first_run: bool = False):
         super().__init__(lambda: Path(path).read_text(), account, observed_at, baseline_first_run)
+
+
+def json_time(value, fallback: str) -> str:
+    """ISO strings and epoch seconds/milliseconds to UTC ISO; null or empty to `fallback`."""
+    if value in (None, ""):
+        return fallback
+    if isinstance(value, (int, float)):
+        from datetime import datetime
+        secs = value / 1000 if value > 1e11 else value
+        return datetime.fromtimestamp(secs, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return _iso(str(value))
+
+
+def json_array(text: str, array_path: str | None):
+    """The list inside a JSON document: the root, or the value at a dotted path."""
+    import json
+    try:
+        node = json.loads(text)
+    except ValueError as exc:
+        raise SourceError(f"response is not JSON: {exc}") from exc
+    for part in (array_path or "").split(".") if array_path else []:
+        node = node.get(part) if isinstance(node, dict) else None
+    if not isinstance(node, list):
+        raise SourceError(f"expected a JSON list{' at ' + repr(array_path) if array_path else ''}, found {type(node).__name__}")
+    return node
 
 
 def parse_json_item(path: Path, id_field: str, time_field: str) -> Item:
@@ -183,3 +237,27 @@ class EmlFolderSource:
             seen = tuple(cursor.split("|", 1))
             items = [i for i in items if (i.time, i.id) > seen]
         return iter(items), (f"{items[-1].time}|{items[-1].id}" if items else cursor)
+
+
+class MboxSource(_CursorSource):
+    """Source adapter over a local mbox file (for example a Thunderbird or Takeout export). Read-only, no network.
+    Messages without a Message-ID or Date are skipped."""
+
+    def __init__(self, path: Path, account: str):
+        super().__init__(account)
+        self.path = Path(path)
+
+    def _all_items(self) -> list[Item]:
+        import mailbox
+        out = []
+        box = mailbox.mbox(str(self.path), create=False)
+        try:
+            for n, msg in enumerate(box):
+                try:
+                    it = parse_eml_bytes(msg.as_bytes())
+                except (ValueError, TypeError):
+                    continue
+                out.append(Item(it.id, it.time, it.fields, raw_ref=f"mbox:{n}"))
+        finally:
+            box.close()
+        return out

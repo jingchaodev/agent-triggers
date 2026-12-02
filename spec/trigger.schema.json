@@ -24,12 +24,18 @@
           "baseline_first_run": {"type": "boolean", "description": "Default false. When true the first run records the feed position and emits nothing, so enabling a Trigger on a feed with a long history is quiet."}}}},
         {"if": {"properties": {"method": {"const": "json_item"}}}, "then": {"required": ["url_template", "id_field", "time_field"], "properties": {"url_template": {"type": "string"}, "params": {"type": "object"}, "id_field": {"type": "string"}, "time_field": {"type": "string"}, "array_path": {"type": "string"}}}},
         {"if": {"properties": {"method": {"const": "email_message"}}}, "then": {"properties": {"mailbox_hint": {"type": "string"}}}},
-        {"if": {"properties": {"method": {"const": "list_diff"}}}, "then": {"required": ["url_template", "item_regex"], "properties": {
+        {"if": {"properties": {"method": {"const": "list_diff"}}}, "then": {"required": ["url_template"], "properties": {
           "url_template": {"type": "string"}, "params": {"type": "object"},
-          "item_regex": {"type": "string", "description": "Regex with named groups; one match per row. Groups become Item fields."},
-          "id_group": {"type": "string", "description": "Named group that identifies a row (default: id)."},
+          "format": {"enum": ["regex", "json"], "description": "regex (default): rows found by item_regex in page text. json: rows are the elements of a JSON list."},
+          "item_regex": {"type": "string", "description": "format regex: regex with named groups; one match per row. Groups become Item fields."},
+          "id_group": {"type": "string", "description": "format regex: named group that identifies a row (default: id)."},
+          "array_path": {"type": "string", "description": "format json: dotted path to the list (default: the document root)."},
+          "id_field": {"type": "string", "description": "format json: key that identifies a row."},
           "baseline_first_run": {"type": "boolean", "description": "Default true: the first run records the rows and emits nothing."},
-          "max_ids": {"type": "integer", "minimum": 1}}}},
+          "max_ids": {"type": "integer", "minimum": 1}},
+          "if": {"required": ["format"], "properties": {"format": {"const": "json"}}},
+          "then": {"required": ["id_field"]},
+          "else": {"required": ["item_regex"]}}},
         {"if": {"properties": {"method": {"const": "content_hash"}}}, "then": {"required": ["url_template"], "properties": {
           "url_template": {"type": "string"}, "params": {"type": "object"},
           "region_regex": {"type": "string", "description": "Only this part of the page counts (group 1 if present, else the whole match)."},
