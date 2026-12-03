@@ -8,10 +8,10 @@
 
 Config (YAML):  db: state.sqlite
                 instances:
-                  - trigger: triggers/github/github-advisory-critical-published.yaml     # web triggers poll live by default
-                  - trigger: triggers/email/billing-payment-failed.yaml
+                  - trigger: triggers/github/github-advisory-critical-published     # web triggers poll live by default
+                  - trigger: triggers/email/billing-payment-failed
                     source: {type: gmail, query: "category:updates", initial_after: P2D}   # or mbox / eml (path) 
-                  - trigger: triggers/derived/backup-success-missing.yaml
+                  - trigger: triggers/derived/backup-success-missing
 """
 from __future__ import annotations
 import json
@@ -62,7 +62,7 @@ def load_config(path) -> Config:
     rel = lambda p: str((base / p) if not Path(p).is_absolute() else Path(p))  # noqa: E731
     instances, seen = [], set()
     for entry in raw.get("instances") or []:
-        trig = specmod.load_yaml(Path(rel(entry["trigger"])))
+        trig = specmod.load_trigger(Path(rel(entry["trigger"])))
         iid = entry.get("id") or trig["id"]
         if iid in seen:
             raise ValueError(f"duplicate instance id {iid!r}")

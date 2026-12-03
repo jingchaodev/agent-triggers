@@ -1,0 +1,792 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jingchaodev/agent-triggers/spec/rules.schema.json",
+  "title": "rules.yaml: the executable part of a Trigger (spec_version 1)",
+  "description": "How to observe the Source, which Items count, and what Event to emit. Declarative; no executable code.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "observe",
+    "event",
+    "samples"
+  ],
+  "properties": {
+    "spec_version": {
+      "const": 1,
+      "description": "Optional; defaults to 1."
+    },
+    "alternatives": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "description": "Sibling Triggers that detect the same real-world event by another method (ADR 0005)."
+    },
+    "observe": {
+      "type": "object",
+      "required": [
+        "method"
+      ],
+      "properties": {
+        "method": {
+          "enum": [
+            "native_event",
+            "email_message",
+            "feed_item",
+            "json_item",
+            "list_diff",
+            "content_hash",
+            "browser",
+            "absence",
+            "combination"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "feed_item"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "url_template"
+            ],
+            "properties": {
+              "url_template": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object"
+              },
+              "baseline_first_run": {
+                "type": "boolean",
+                "description": "Default false. When true the first run records the feed position and emits nothing, so enabling a Trigger on a feed with a long history is quiet."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "json_item"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "url_template",
+              "id_field",
+              "time_field"
+            ],
+            "properties": {
+              "url_template": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object"
+              },
+              "id_field": {
+                "type": "string"
+              },
+              "time_field": {
+                "type": "string"
+              },
+              "array_path": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "email_message"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "mailbox_hint": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "list_diff"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "url_template"
+            ],
+            "properties": {
+              "url_template": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object"
+              },
+              "format": {
+                "enum": [
+                  "regex",
+                  "json"
+                ],
+                "description": "regex (default): rows found by item_regex in page text. json: rows are the elements of a JSON list."
+              },
+              "item_regex": {
+                "type": "string",
+                "description": "format regex: regex with named groups; one match per row. Groups become Item fields."
+              },
+              "id_group": {
+                "type": "string",
+                "description": "format regex: named group that identifies a row (default: id)."
+              },
+              "array_path": {
+                "type": "string",
+                "description": "format json: dotted path to the list (default: the document root)."
+              },
+              "id_field": {
+                "type": "string",
+                "description": "format json: key that identifies a row."
+              },
+              "baseline_first_run": {
+                "type": "boolean",
+                "description": "Default true: the first run records the rows and emits nothing."
+              },
+              "max_ids": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "if": {
+              "required": [
+                "format"
+              ],
+              "properties": {
+                "format": {
+                  "const": "json"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "id_field"
+              ]
+            },
+            "else": {
+              "required": [
+                "item_regex"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "content_hash"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "url_template"
+            ],
+            "properties": {
+              "url_template": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object"
+              },
+              "region_regex": {
+                "type": "string",
+                "description": "Only this part of the page counts (group 1 if present, else the whole match)."
+              },
+              "ignore": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Regexes removed from the text before hashing (timestamps, counters)."
+              },
+              "number": {
+                "type": "object",
+                "required": [
+                  "regex"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "regex": {
+                    "type": "string"
+                  },
+                  "group": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "description": "Optional number extracted from the normalised text; exposed as Item fields number, previous_number, number_delta, number_delta_pct."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "absence"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "mode": {
+                "enum": [
+                  "anchor",
+                  "heartbeat"
+                ]
+              },
+              "anchor_event_type": {
+                "type": "string"
+              },
+              "expect_event_type": {
+                "type": "string"
+              },
+              "correlate_on": {
+                "type": "string"
+              },
+              "within": {
+                "$ref": "#/$defs/duration"
+              },
+              "every": {
+                "$ref": "#/$defs/duration"
+              },
+              "grace": {
+                "$ref": "#/$defs/duration"
+              }
+            },
+            "required": [
+              "expect_event_type"
+            ],
+            "if": {
+              "required": [
+                "mode"
+              ],
+              "properties": {
+                "mode": {
+                  "const": "heartbeat"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "every"
+              ]
+            },
+            "else": {
+              "required": [
+                "anchor_event_type",
+                "correlate_on",
+                "within"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "combination"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "mode",
+              "within",
+              "a",
+              "b"
+            ],
+            "properties": {
+              "mode": {
+                "enum": [
+                  "a_and_b",
+                  "a_and_not_b"
+                ]
+              },
+              "within": {
+                "$ref": "#/$defs/duration"
+              },
+              "order": {
+                "enum": [
+                  "any",
+                  "a_first"
+                ]
+              },
+              "a": {
+                "$ref": "#/$defs/combination_side"
+              },
+              "b": {
+                "$ref": "#/$defs/combination_side"
+              },
+              "correlate_on": {
+                "type": "string"
+              },
+              "correlate": {
+                "type": "object",
+                "required": [
+                  "a",
+                  "b"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  },
+                  "b": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "oneOf": [
+              {
+                "required": [
+                  "correlate_on"
+                ]
+              },
+              {
+                "required": [
+                  "correlate"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "match": {
+      "type": "object",
+      "required": [
+        "version",
+        "rules"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Rule Version currently in force."
+        },
+        "prefilter": {
+          "$ref": "#/$defs/rule",
+          "description": "Cheap rule run on every Item first; Match Rate is computed over Items passing it."
+        },
+        "rules": {
+          "$ref": "#/$defs/rule"
+        },
+        "extract": {
+          "$ref": "#/$defs/extract"
+        }
+      }
+    },
+    "match_history": {
+      "type": "array",
+      "description": "Retired Rule Versions kept for rollback and Backtest.",
+      "items": {
+        "type": "object",
+        "required": [
+          "version",
+          "retired_on",
+          "reason",
+          "rules"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "retired_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "prefilter": {
+            "$ref": "#/$defs/rule"
+          },
+          "rules": {
+            "$ref": "#/$defs/rule"
+          },
+          "extract": {
+            "$ref": "#/$defs/extract"
+          }
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": [
+        "type",
+        "summary"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)+$",
+          "description": "Dotted, e.g. recruiting.interview_invite"
+        },
+        "summary": {
+          "type": "string",
+          "description": "One-line template; {field} placeholders from Item fields and extracted fields."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Item or extracted field names copied into Event.fields. Default: extracted fields only."
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "description": "Instruction passed to the skill named in TRIGGER.md action.skill. Only valid when a skill is named."
+        },
+        "read_only": {
+          "const": true,
+          "description": "Email/web Triggers must never send, click or modify."
+        },
+        "max_interruptions_per_day": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "description": "How the Event is delivered. Which skill runs is named in TRIGGER.md (action.skill); without one the Event is a notification."
+    },
+    "schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "interval": {
+          "$ref": "#/$defs/duration"
+        },
+        "jitter": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "backoff_factor": {
+          "type": "number",
+          "minimum": 1
+        },
+        "max_interval": {
+          "$ref": "#/$defs/duration"
+        }
+      }
+    },
+    "polite": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_interval": {
+          "$ref": "#/$defs/duration"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "baseline_match_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "min_window_items": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "drift_ratio": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "confirm_windows": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_attempts": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expected_silence": {
+          "$ref": "#/$defs/duration"
+        }
+      }
+    },
+    "llm_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional classification step for Consumers. Not executed by the reference runtime.",
+      "properties": {
+        "classify": {
+          "type": "string"
+        },
+        "only_after_rules": {
+          "type": "boolean"
+        }
+      }
+    },
+    "samples": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "public_sender_domains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Public service domains allowed to appear in Sample addresses (besides reserved example domains)."
+        },
+        "items": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": [
+              "file",
+              "expect",
+              "provenance",
+              "why"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "file": {
+                "type": "string",
+                "pattern": "^(positive|negative)/[A-Za-z0-9._-]+$"
+              },
+              "expect": {
+                "enum": [
+                  "match",
+                  "no_match"
+                ]
+              },
+              "provenance": {
+                "enum": [
+                  "public",
+                  "synthetic",
+                  "sanitised"
+                ]
+              },
+              "why": {
+                "type": "string",
+                "minLength": 5
+              },
+              "fields": {
+                "type": "object",
+                "description": "Extracted fields expected for a match."
+              },
+              "expect_by_version": {
+                "type": "object",
+                "patternProperties": {
+                  "^[0-9]+$": {
+                    "enum": [
+                      "match",
+                      "no_match"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "observe": {
+            "properties": {
+              "method": {
+                "enum": [
+                  "absence",
+                  "combination"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "match"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "match"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "combination_side": {
+      "type": "object",
+      "required": [
+        "event_type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event_type": {
+          "type": "string"
+        },
+        "where": {
+          "$ref": "#/$defs/rule",
+          "description": "Rule over the Event's fields."
+        }
+      }
+    },
+    "duration": {
+      "type": "string",
+      "pattern": "^P(?:[0-9]+D)?(?:T(?:[0-9]+H)?(?:[0-9]+M)?(?:[0-9]+S)?)?$",
+      "description": "ISO 8601 duration subset: days, hours, minutes, seconds."
+    },
+    "leaf": {
+      "type": "object",
+      "required": [
+        "field",
+        "op"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_.]*$"
+        },
+        "op": {
+          "enum": [
+            "equals",
+            "not_equals",
+            "contains",
+            "icontains",
+            "regex",
+            "in",
+            "exists",
+            "gt",
+            "lt"
+          ]
+        },
+        "value": {}
+      }
+    },
+    "rule": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/leaf"
+        },
+        {
+          "type": "object",
+          "required": [
+            "all"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/rule"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "any"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "any": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/rule"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "not"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "not": {
+              "$ref": "#/$defs/rule"
+            }
+          }
+        }
+      ]
+    },
+    "extract": {
+      "type": "object",
+      "description": "name -> how to pull a value out of an Item field with a regex capture group.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "from",
+          "regex"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "regex": {
+            "type": "string"
+          },
+          "group": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

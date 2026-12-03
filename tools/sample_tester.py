@@ -1,4 +1,4 @@
-"""Sample tester: validates Triggers and runs their Samples. Interface: check_path(path)."""
+"""Sample tester: validates Trigger folders (SPEC.md) and runs their Samples. Interface: check_path(path)."""
 from __future__ import annotations
 from dataclasses import dataclass, field
 import re
@@ -45,76 +45,6 @@ def _privacy_problems(rel: str, text: str, public: list[str]) -> list[str]:
     return out
 
 
-def _structure_problems(spec: dict, ypath: Path) -> list[str]:
-    out = []
-    if spec["id"] != ypath.stem:
-        out.append(f"id {spec['id']!r} must equal the file name {ypath.stem!r}")
-    if ypath.parent.name != spec["source"]:
-        out.append(f"directory {ypath.parent.name!r} must equal source {spec['source']!r}")
-    sdir = ypath.with_name(ypath.stem + ".samples")
-    listed = {s["file"] for s in spec["samples"]["items"]}
-    for rel in sorted(listed):
-        if not (sdir / rel).is_file():
-            out.append(f"sample {rel}: missing on disk")
-    if sdir.is_dir():
-        for f in sorted(p for p in sdir.rglob("*") if p.is_file()):
-            rel = f.relative_to(sdir).as_posix()
-            if rel not in listed:
-                out.append(f"sample {rel}: on disk but not listed in samples.items")
-    out.extend(_verification_problems(spec["verification"]))
-    out.extend(_regex_problems(spec))
-    out.extend(_observe_problems(spec))
-    expects = {s["expect"] for s in spec["samples"]["items"]}
-    if "match" not in expects:
-        out.append("samples: need at least one positive (expect: match) sample")
-    if "no_match" not in expects:
-        out.append("samples: need at least one negative (expect: no_match) sample")
-    return out
-
-
-def _verification_problems(v: dict) -> list[str]:
-    out = []
-    if v["status"] == "verified":
-        if "live_observed" not in v["evidence"]:
-            out.append("verification: status 'verified' requires 'live_observed' in evidence (synthetic or public samples alone only support 'draft')")
-        if not v.get("last_verified") or not v.get("verifier"):
-            out.append("verification: status 'verified' requires last_verified and verifier")
-    return out
-
-
-def _walk_rule(rule, where):
-    if rule is None:
-        return
-    if "all" in rule or "any" in rule:
-        for i, r in enumerate(rule.get("all") or rule.get("any")):
-            yield from _walk_rule(r, f"{where}[{i}]")
-    elif "not" in rule:
-        yield from _walk_rule(rule["not"], where)
-    else:
-        yield where, rule
-
-
-def _regex_problems(spec: dict) -> list[str]:
-    out = []
-    blocks = [("match", spec.get("match"))] + [(f"match_history[v{h['version']}]", h) for h in spec.get("match_history", [])]
-    for label, block in blocks:
-        if not block:
-            continue
-        for key in ("prefilter", "rules"):
-            for where, leaf in _walk_rule(block.get(key), f"{label}.{key}"):
-                if leaf["op"] == "regex":
-                    try:
-                        re.compile(leaf["value"])
-                    except re.error as e:
-                        out.append(f"{where}: invalid regex {leaf['value']!r}: {e}")
-        for name, ex in (block.get("extract") or {}).items():
-            try:
-                re.compile(ex["regex"])
-            except re.error as e:
-                out.append(f"{label}.extract.{name}: invalid regex {ex['regex']!r}: {e}")
-    return out
-
-
 def _check_derived_sample(spec, s, path, report):
     """Absence and combination Samples are JSON timelines: {now, since?, events:[...]}."""
     timeline = json.loads(path.read_text())
@@ -133,46 +63,19 @@ def _check_derived_sample(spec, s, path, report):
                 report.problems.append(f"sample {s['file']}: field {name!r} expected {want!r}, got {got!r}")
 
 
-def _observe_problems(spec: dict) -> list[str]:
-    obs, out = spec["observe"], []
-
-    def rx(label, pattern):
-        try:
-            return re.compile(pattern)
-        except re.error as e:
-            out.append(f"observe.{label}: invalid regex {pattern!r}: {e}")
-
-    if obs["method"] == "list_diff" and obs.get("format", "regex") == "regex":
-        compiled = rx("item_regex", obs["item_regex"])
-        if compiled and obs.get("id_group", "id") not in compiled.groupindex:
-            out.append(f"observe.id_group {obs.get('id_group', 'id')!r} is not a named group of item_regex")
-    if obs["method"] == "content_hash":
-        if obs.get("region_regex"):
-            rx("region_regex", obs["region_regex"])
-        for i, pattern in enumerate(obs.get("ignore", [])):
-            rx(f"ignore[{i}]", pattern)
-        if obs.get("number"):
-            rx("number.regex", obs["number"]["regex"])
-    return out
-
-
 def check_path(path) -> list[TriggerReport]:
-    path = Path(path)
-    files = [path] if path.is_file() else sorted(path.rglob("*.yaml"))
-    return [_check_one(f) for f in files]
+    """Validate (SPEC.md) and run the samples of one trigger folder, or of every folder under a directory."""
+    return [_check_one(f) for f in specmod.find_triggers(path)]
 
 
-def _check_one(ypath: Path) -> TriggerReport:
-    spec = specmod.load_yaml(ypath)
-    report = TriggerReport(trigger_id=str(spec.get("id", ypath.stem)), path=ypath)
-    report.problems.extend(specmod.schema_problems(spec))
+def _check_one(folder: Path) -> TriggerReport:
+    report = TriggerReport(trigger_id=folder.name, path=folder)
+    report.problems.extend(specmod.folder_problems(folder))
     if report.problems:
         return report
-    problems = _structure_problems(spec, ypath)
-    report.problems.extend(problems)
-    if problems:
-        return report
-    sdir = ypath.with_name(ypath.stem + ".samples")
+    spec = specmod.load_trigger(folder)
+    report.trigger_id = spec["id"]
+    sdir = specmod.samples_dir(folder)
     public = spec["samples"].get("public_sender_domains", [])
     for s in spec["samples"]["items"]:
         report.problems.extend(_privacy_problems(s["file"], (sdir / s["file"]).read_text(errors="replace"), public))
@@ -207,7 +110,7 @@ def _check_one(ypath: Path) -> TriggerReport:
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(description="Validate Triggers and run their Samples")
-    ap.add_argument("path", nargs="?", default="triggers", help="a trigger .yaml or a directory (default: triggers)")
+    ap.add_argument("path", nargs="?", default="triggers", help="a trigger folder or a directory of them (default: triggers)")
     args = ap.parse_args(argv)
     reports = check_path(args.path)
     if not reports:

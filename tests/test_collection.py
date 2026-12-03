@@ -29,9 +29,9 @@ def test_shipped_triggers_cover_the_planned_sources():
 
 
 def test_runtime_turns_the_recruiter_samples_into_exactly_the_positive_events(tmp_path):
-    ypath = TRIGGERS / "email" / "recruiter-interview-invite.yaml"
-    trigger = specmod.load_yaml(ypath)
-    folder = ypath.with_name(ypath.stem + ".samples")
+    ypath = TRIGGERS / "email" / "recruiter-interview-invite"
+    trigger = specmod.load_trigger(ypath)
+    folder = ypath / "samples"
     rt = Runtime(tmp_path / "s.sqlite")
     src = EmlFolderSource(folder, account="you@example.com")
 
@@ -45,8 +45,8 @@ def test_runtime_turns_the_recruiter_samples_into_exactly_the_positive_events(tm
 
 def test_command_line_runs_a_trigger_over_a_folder_and_prints_events_as_json_lines(tmp_path, capsys):
     from triggerkit.cli import main
-    ypath = TRIGGERS / "email" / "billing-payment-failed.yaml"
-    folder = ypath.with_name(ypath.stem + ".samples")
+    ypath = TRIGGERS / "email" / "billing-payment-failed"
+    folder = ypath / "samples"
     code = main(["run", str(ypath), str(folder), "--db", str(tmp_path / "s.sqlite"), "--now", "2026-12-02T12:00:00Z"])
     lines = [json.loads(l) for l in capsys.readouterr().out.strip().splitlines() if l.startswith("{")]
     assert code == 0
@@ -56,12 +56,12 @@ def test_command_line_runs_a_trigger_over_a_folder_and_prints_events_as_json_lin
 # ---------------------------------------------------------------- phase 2: shipped triggers working end to end
 def _load(rel):
     ypath = TRIGGERS / rel
-    return specmod.load_yaml(ypath), ypath.with_name(ypath.stem + ".samples")
+    return specmod.load_trigger(ypath), ypath / "samples"
 
 
 def test_shipped_payment_chain_failed_emails_become_unrecovered_events_after_three_days(tmp_path):
-    failed, folder = _load("email/billing-payment-failed.yaml")
-    unrecovered, _ = _load("derived/payment-failed-not-recovered.yaml")
+    failed, folder = _load("email/billing-payment-failed")
+    unrecovered, _ = _load("derived/payment-failed-not-recovered")
     rt = Runtime(tmp_path / "s.sqlite")
     rt.run_once(failed, EmlFolderSource(folder, account="you@example.com"), now="2026-12-02T12:00:00Z")
 
@@ -72,8 +72,8 @@ def test_shipped_payment_chain_failed_emails_become_unrecovered_events_after_thr
 
 def test_shipped_flight_chain_departure_date_from_mail_correlates_with_a_calendar_event(tmp_path):
     from triggerkit.items import Item
-    flight, folder = _load("email/flight-schedule-change.yaml")
-    conflict, _ = _load("derived/flight-change-calendar-conflict.yaml")
+    flight, folder = _load("email/flight-schedule-change")
+    conflict, _ = _load("derived/flight-change-calendar-conflict")
     rt = Runtime(tmp_path / "s.sqlite")
     rt.run_once(flight, EmlFolderSource(folder, account="you@example.com"), now="2026-12-02T12:00:00Z")
 
@@ -93,7 +93,7 @@ def test_shipped_flight_chain_departure_date_from_mail_correlates_with_a_calenda
 def test_shipped_job_posting_trigger_baselines_then_emits_only_the_new_matching_role(tmp_path):
     from triggerkit.samples import read_snapshots
     from triggerkit.snapshot_sources import ListDiffSource
-    trigger, folder = _load("web/job-posting-new.yaml")
+    trigger, folder = _load("web/job-posting-new")
     prev, cur = read_snapshots(folder / "positive" / "one-new-role.snap")
     rt = Runtime(tmp_path / "s.sqlite")
     first = rt.run_once(trigger, ListDiffSource(lambda: prev, trigger["observe"], "web", "2026-12-01T00:00:00Z"), now="2026-12-01T00:00:00Z")
@@ -104,7 +104,7 @@ def test_shipped_job_posting_trigger_baselines_then_emits_only_the_new_matching_
 
 def test_shipped_advisory_trigger_over_a_feed_file_emits_only_the_non_malware_critical_entry(tmp_path):
     from triggerkit.sources import FeedFileSource
-    trigger, folder = _load("github/github-advisory-critical-published.yaml")
+    trigger, folder = _load("github/github-advisory-critical-published")
     rt = Runtime(tmp_path / "s.sqlite")
     for name in ("critical-npm.xml", "malware-critical.xml", "moderate-only.xml"):
         sub = "negative" if name != "critical-npm.xml" else "positive"

@@ -1,0 +1,56 @@
+spec_version: 1
+observe:
+  method: json_item
+  url_template: https://api.github.com/repos/{owner}/{repo}/releases
+  id_field: id
+  time_field: published_at
+  params:
+    owner: cli
+    repo: cli
+match:
+  version: 1
+  rules:
+    all:
+    - field: draft
+      op: equals
+      value: false
+    - field: prerelease
+      op: equals
+      value: false
+  extract:
+    version:
+      from: tag_name
+      regex: ^v?(.+)$
+      group: 1
+event:
+  type: software.release_published
+  summary: 'Release {version}: {name}'
+  fields:
+  - html_url
+  - name
+action:
+  read_only: true
+schedule:
+  interval: PT30M
+  jitter: 0.2
+  backoff_factor: 2
+  max_interval: PT6H
+polite:
+  min_interval: PT15M
+  notes: Unauthenticated GitHub API allows 60 requests/hour per IP; use conditional requests (ETag).
+samples:
+  items:
+  - file: positive/stable-release.json
+    expect: match
+    provenance: public
+    why: trimmed public release object (cli/cli v2.106.0, fetched 2026-12-02)
+    fields:
+      version: 2.106.0
+  - file: negative/prerelease.json
+    expect: no_match
+    provenance: synthetic
+    why: same shape with prerelease=true
+  - file: negative/draft.json
+    expect: no_match
+    provenance: synthetic
+    why: unpublished draft

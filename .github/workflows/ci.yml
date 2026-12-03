@@ -1,4 +1,4 @@
-# Runs unit tests and the sample tester on every push and pull request.
+# Runs unit tests, the spec validator and the sample tester on every push and pull request.
 name: ci
 on: [pull_request, push]
 jobs:
@@ -10,4 +10,8 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install -r requirements-dev.txt
       - run: python3 -m pytest
+      - name: validate every trigger folder against SPEC.md
+        run: python3 -m tools.validate triggers
+      - name: the validator must reject the deliberately broken fixture
+        run: "! python3 -m tools.validate tests/fixtures/broken-trigger"
       - run: python3 -m tools.sample_tester triggers

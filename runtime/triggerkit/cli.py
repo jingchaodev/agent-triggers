@@ -1,12 +1,12 @@
 """Command line over the Runtime.
 
-  triggerkit run <trigger.yaml> <folder-or-file> --db state.sqlite [--now ISO] [--no-baseline]
+  triggerkit run <trigger-folder> <folder-or-file> --db state.sqlite [--now ISO] [--no-baseline]
       one run over local input: a folder of .eml files, an .mbox file, an RSS/Atom file, or a saved page / JSON list
-  triggerkit run <trigger.yaml> --live [--param key=value ...] --db state.sqlite
+  triggerkit run <trigger-folder> --live [--param key=value ...] --db state.sqlite
       one run against the live web source named by the trigger (polite fetcher: robots.txt, conditional requests, spacing)
   triggerkit run --loop --config config.yaml [--once]
       the scheduler: poll every configured instance on its own interval, run derived triggers, stop cleanly on SIGINT/SIGTERM
-  triggerkit derive <trigger.yaml> --db state.sqlite
+  triggerkit derive <trigger-folder> --db state.sqlite
       absence / combination over Events already stored
   triggerkit gmail-auth --client-secret client_secret.json --out ~/.config/agent-triggers/gmail.json
       one-time consent for the read-only Gmail scope
@@ -121,7 +121,7 @@ def main(argv=None) -> int:
     if a.cmd == "run" and (not a.trigger or (not a.live and not a.location)):
         print("error: run needs <trigger> and <location> (or --live, or --loop --config)", file=sys.stderr)
         return 2
-    trig = specmod.load_yaml(Path(a.trigger))
+    trig = specmod.load_trigger(Path(a.trigger))
     now = _now(a)
     db = a.db or "triggerkit.sqlite"
     rt = Runtime(db)

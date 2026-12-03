@@ -1,0 +1,40 @@
+spec_version: 1
+observe:
+  method: combination
+  mode: a_and_not_b
+  a:
+    event_type: billing.payment_failed
+  b:
+    event_type: billing.payment_succeeded
+  correlate_on: vendor
+  within: P3D
+event:
+  type: billing.payment_unrecovered
+  summary: Payment at {vendor} still failing after 3 days
+action:
+  read_only: true
+  max_interruptions_per_day: 5
+schedule:
+  interval: PT6H
+samples:
+  items:
+  - file: positive/no-recovery.json
+    expect: match
+    provenance: synthetic
+    why: failed 4 days ago, nothing since
+    fields:
+      vendor: Example Cloud Billing
+  - file: positive/other-vendor-succeeded.json
+    expect: match
+    provenance: synthetic
+    why: a success for a DIFFERENT vendor must not cancel it
+    fields:
+      vendor: Example Cloud Billing
+  - file: negative/recovered-on-day-2.json
+    expect: no_match
+    provenance: synthetic
+    why: payment succeeded for the same vendor
+  - file: negative/inside-window.json
+    expect: no_match
+    provenance: synthetic
+    why: only 2 days elapsed

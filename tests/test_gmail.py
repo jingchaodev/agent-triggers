@@ -13,8 +13,8 @@ from triggerkit.runtime import Runtime
 from triggerkit.sources import EmlFolderSource
 
 REPO = Path(__file__).resolve().parents[1]
-BILLING = REPO / "triggers/email/billing-payment-failed.yaml"
-SAMPLES = BILLING.with_name(BILLING.stem + ".samples")
+BILLING = REPO / "triggers/email/billing-payment-failed"
+SAMPLES = BILLING / "samples"
 NOW = "2026-12-02T12:00:00Z"
 CREDS = {"client_id": "cid.apps.example", "client_secret": "csecret-value", "refresh_token": "rtoken-value"}
 
@@ -279,7 +279,7 @@ def test_listing_pages_and_max_messages_cap():
 
 
 def test_gmail_and_eml_folder_produce_identical_events_for_the_same_messages(tmp_path):
-    trigger = specmod.load_yaml(BILLING)
+    trigger = specmod.load_trigger(BILLING)
     fake = FakeGmail()
     for f in sorted(SAMPLES.rglob("*.eml")):
         fake.add(f.read_bytes(), internal_ms=1796144400000)
@@ -302,7 +302,7 @@ def test_a_message_without_a_date_header_uses_gmails_internal_date():
 def test_mbox_file_source_gives_the_same_events_as_the_eml_folder(tmp_path):
     import mailbox
     from triggerkit.sources import MboxSource
-    trigger = specmod.load_yaml(BILLING)
+    trigger = specmod.load_trigger(BILLING)
     box = mailbox.mbox(str(tmp_path / "export.mbox"))
     for f in sorted(SAMPLES.rglob("*.eml")):
         box.add(mailbox.mboxMessage(f.read_bytes()))

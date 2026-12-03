@@ -2,7 +2,6 @@
 from __future__ import annotations
 import copy
 from pathlib import Path
-import yaml
 
 EML_TEMPLATE = (
     "From: {frm}\r\nTo: you@example.com\r\nSubject: {subject}\r\n"
@@ -51,19 +50,16 @@ BASE_FILES = {
 
 def make_trigger(root: Path, spec: dict | None = None, files: dict | None = None,
                  source_dir: str = "email") -> Path:
-    """Write triggers/<source_dir>/<id>.yaml plus its samples dir; return the trigger yaml path."""
+    """Write triggers/<source_dir>/<id>/ (TRIGGER.md, rules.yaml, samples/, VERIFICATION.md if not draft); return the folder."""
+    from triggerkit.spec import write_trigger
     spec = copy.deepcopy(BASE if spec is None else spec)
     files = BASE_FILES if files is None else files
-    tdir = root / "triggers" / source_dir
-    tdir.mkdir(parents=True, exist_ok=True)
-    ypath = tdir / f"{spec.get('id', 'unnamed')}.yaml"
-    ypath.write_text(yaml.safe_dump(spec, sort_keys=False))
-    sdir = tdir / f"{spec.get('id', 'unnamed')}.samples"
+    folder = write_trigger(spec, root / "triggers" / source_dir / spec.get("id", "unnamed"))
     for rel, text in files.items():
-        p = sdir / rel
+        p = folder / "samples" / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text)
-    return ypath
+    return folder
 
 
 def variant(**overrides) -> dict:

@@ -49,12 +49,13 @@ def propose_repair(trigger: dict, unmatched_items, samples):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Check an email Trigger for drift over a folder of .eml files")
-    ap.add_argument("trigger")
-    ap.add_argument("folder")
+    ap.add_argument("trigger", help="trigger folder")
+    ap.add_argument("folder", nargs="?", help="folder of .eml files (default: the trigger's samples/, all of them)")
     ap.add_argument("--now", required=True, help="ISO time, e.g. 2026-12-02T12:00:00Z")
     a = ap.parse_args(argv)
-    trig = specmod.load_yaml(Path(a.trigger))
-    items, _ = EmlFolderSource(Path(a.folder), "local").fetch(None)
+    trig = specmod.load_trigger(Path(a.trigger))
+    folder = Path(a.folder) if a.folder else specmod.samples_dir(a.trigger)
+    items, _ = EmlFolderSource(folder, "local").fetch(None)
     rep = check(trig, list(items), a.now)
     print(f"{trig['id']}: {rep.verdict} (match rate {rep.rate}, {rep.matched}/{rep.prefilter_passed} prefilter-passing items matched)")
     for ex in rep.unmatched_examples:

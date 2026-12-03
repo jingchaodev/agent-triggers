@@ -1,0 +1,96 @@
+spec_version: 1
+observe:
+  method: feed_item
+  url_template: https://{host}/history.rss
+  params:
+    host: www.githubstatus.com
+match:
+  version: 2
+  rules:
+    all:
+    - field: summary
+      op: regex
+      value: (?s)^\s*<p>\s*(?:<small>(?:(?!</small>).)*</small>)?\s*(?:<br\s*/?>)?\s*<strong>(?:Investigating|Identified|Monitoring|Update)</strong>
+    - not:
+        field: title
+        op: icontains
+        value: maintenance
+  extract:
+    status:
+      from: summary
+      regex: <strong>([A-Za-z]+)</strong>
+      group: 1
+match_history:
+- version: 1
+  retired_on: '2026-12-02'
+  reason: 'Live feed check: the date stamp contains <var> tags, so <small>[^<]*</small> never matched, and open incidents often have a generic Update (or Monitoring) as their newest status.'
+  rules:
+    all:
+    - field: summary
+      op: regex
+      value: (?s)^\s*<p>(?:<small>[^<]*</small>)?\s*(?:<br\s*/?>)?\s*<strong>(?:Investigating|Identified)</strong>
+    - not:
+        field: title
+        op: icontains
+        value: maintenance
+event:
+  type: cloud.incident_opened
+  summary: 'Status incident ({status}): {title}'
+  fields:
+  - title
+  - link
+action:
+  read_only: true
+  max_interruptions_per_day: 10
+schedule:
+  interval: PT5M
+  jitter: 0.2
+  backoff_factor: 2
+  max_interval: PT30M
+polite:
+  min_interval: PT1M
+  notes: Feed endpoints are cheap; honour the host Cache-Control and ETag.
+health:
+  baseline_match_rate: 0.5
+  min_window_items: 4
+  drift_ratio: 0.5
+  expected_silence: P30D
+alternatives: []
+samples:
+  items:
+  - file: positive/investigating.xml
+    expect: match
+    provenance: synthetic
+    why: newest update is Investigating
+    fields:
+      status: Investigating
+  - file: positive/identified.xml
+    expect: match
+    provenance: synthetic
+    why: newest update is Identified
+    fields:
+      status: Identified
+  - file: negative/resolved.xml
+    expect: no_match
+    provenance: synthetic
+    why: 'same incident later: Resolved'
+  - file: negative/maintenance.xml
+    expect: no_match
+    provenance: synthetic
+    why: scheduled maintenance is not an incident
+  - file: positive/live-open-incident-update.xml
+    expect: match
+    provenance: public
+    why: 'trimmed public item from the GitHub status feed (2026-12-02): open incident whose newest update is a generic Update, with the real <var> date markup'
+    fields:
+      status: Update
+    expect_by_version:
+      '1': no_match
+      '2': match
+  - file: negative/live-resolved-incident.xml
+    expect: no_match
+    provenance: public
+    why: 'trimmed public item from the GitHub status feed (2026-12-02): newest update is Resolved'
+    expect_by_version:
+      '1': no_match
+      '2': no_match

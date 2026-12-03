@@ -12,7 +12,7 @@ def test_trigger_missing_id_is_reported_by_field_name(tmp_path):
 
     assert len(reports) == 1
     assert not reports[0].ok
-    assert any("id" in p and "required" in p for p in reports[0].problems)
+    assert any("'name' is a required property" in p for p in reports[0].problems)
 
 
 def test_trigger_whose_samples_behave_as_declared_is_ok(tmp_path):
@@ -92,17 +92,19 @@ def test_listed_sample_that_is_missing_on_disk_is_reported(tmp_path):
     assert any("negative/n1.eml" in p and "missing" in p for p in report.problems)
 
 
-def test_trigger_id_must_equal_file_name(tmp_path):
-    ypath = make_trigger(tmp_path, variant())
-    renamed = ypath.with_name("other-name.yaml")
-    ypath.rename(renamed)
+def test_trigger_name_must_equal_folder_name(tmp_path):
+    folder = make_trigger(tmp_path, variant())
+    renamed = folder.with_name("other-name")
+    folder.rename(renamed)
     (report,) = check_path(renamed)
-    assert any("id" in p and "file name" in p for p in report.problems)
+    assert any("name" in p and "folder name" in p for p in report.problems)
 
 
-def test_trigger_in_wrong_source_directory_is_reported(tmp_path):
-    (report,) = check_path(make_trigger(tmp_path, variant(), source_dir="github"))
-    assert any("directory" in p and "email" in p for p in report.problems)
+def test_trigger_in_wrong_source_directory_is_reported_by_the_collection_check(tmp_path):
+    from triggerkit.spec import collection_problems
+    make_trigger(tmp_path, variant(), source_dir="github")
+    (probs,) = collection_problems(tmp_path / "triggers").values()
+    assert any("github" in p and "email" in p for p in probs)
 
 
 def test_trigger_without_a_negative_sample_is_rejected(tmp_path):
@@ -123,7 +125,7 @@ def test_verified_status_cannot_rest_on_synthetic_evidence_alone(tmp_path):
 def test_verified_status_needs_a_date_and_a_verifier(tmp_path):
     spec = variant(**{"verification.status": "verified", "verification.evidence": ["live_observed"]})
     (report,) = check_path(make_trigger(tmp_path, spec))
-    assert any("last_verified" in p and "verifier" in p for p in report.problems)
+    assert any("last_verified" in p for p in report.problems) and any("verifier" in p for p in report.problems)
 
 
 def test_invalid_regex_is_reported_with_its_location(tmp_path):

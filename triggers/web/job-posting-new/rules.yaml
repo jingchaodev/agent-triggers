@@ -1,0 +1,70 @@
+spec_version: 1
+observe:
+  method: list_diff
+  url_template: https://boards-api.greenhouse.io/v1/boards/{board}/jobs
+  params:
+    board: greenhouse
+  format: json
+  array_path: jobs
+  id_field: id
+  baseline_first_run: true
+  max_ids: 2000
+match:
+  version: 1
+  rules:
+    all:
+    - field: title
+      op: regex
+      value: (?i)\b(engineer|developer|designer|analyst|scientist)\b
+    - not:
+        field: title
+        op: regex
+        value: (?i)\b(intern|internship)\b
+event:
+  type: jobs.posting_new
+  summary: 'New posting: {title} ({location.name})'
+  fields:
+  - title
+  - location
+  - absolute_url
+action:
+  read_only: true
+  max_interruptions_per_day: 5
+schedule:
+  interval: PT6H
+  jitter: 0.2
+polite:
+  min_interval: PT1H
+  notes: Careers pages are small; fetch no more than every few hours and respect robots.txt.
+health:
+  expected_silence: P60D
+samples:
+  public_sender_domains: []
+  items:
+  - file: positive/one-new-role.snap
+    expect: match
+    provenance: synthetic
+    why: one new engineering role appended
+    fields:
+      title: Senior Platform Engineer
+      absolute_url: https://boards.example.com/demo/jobs/104
+  - file: positive/new-role-among-reorder.snap
+    expect: match
+    provenance: synthetic
+    why: page reordered and one new role inserted
+  - file: negative/no-change.snap
+    expect: no_match
+    provenance: synthetic
+    why: same postings
+  - file: negative/role-removed.snap
+    expect: no_match
+    provenance: synthetic
+    why: a posting disappeared
+  - file: negative/unrelated-new-role.snap
+    expect: no_match
+    provenance: synthetic
+    why: new posting that fails the title rule
+  - file: negative/new-internship.snap
+    expect: no_match
+    provenance: synthetic
+    why: new internship excluded by the title rule (near miss)

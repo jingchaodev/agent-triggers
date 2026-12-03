@@ -4,9 +4,9 @@ from pathlib import Path
 from triggerkit.cli import main
 
 REPO = Path(__file__).resolve().parents[1]
-ADV = REPO / "triggers/github/github-advisory-critical-published.yaml"
-ADV_SAMPLES = ADV.with_name(ADV.stem + ".samples")
-TERMS = REPO / "triggers/web/terms-of-service-changed.yaml"
+ADV = REPO / "triggers/github/github-advisory-critical-published"
+ADV_SAMPLES = ADV / "samples"
+TERMS = REPO / "triggers/web/terms-of-service-changed"
 
 
 def events(capsys):
@@ -40,7 +40,7 @@ def test_run_a_content_hash_trigger_twice_over_two_page_versions(tmp_path, capsy
 
 def test_derive_runs_an_absence_trigger_over_events_already_in_the_database(tmp_path, capsys):
     db = str(tmp_path / "s.sqlite")
-    beat = REPO / "triggers/derived/backup-success-missing.yaml"
+    beat = REPO / "triggers/derived/backup-success-missing"
     assert main(["derive", str(beat), "--db", db, "--now", "2026-12-01T00:00:00Z"]) == 0
     assert events(capsys) == []
     assert main(["derive", str(beat), "--db", db, "--now", "2026-12-03T00:00:00Z"]) == 0
@@ -88,8 +88,8 @@ def test_run_live_fetches_through_the_polite_fetcher_and_second_run_is_condition
                 "observe": {"method": "feed_item", "url_template": "http://127.0.0.1:{port}/feed.xml", "params": {"port": "0"}},
                 "match": {"version": 1, "rules": {"field": "title", "op": "icontains", "value": "outage"}},
                 "event": {"type": "demo.outage", "summary": "{title}"}, "polite": {"min_interval": "PT0S"}}
-        y = tmp_path / "t.yaml"
-        y.write_text(yaml.safe_dump(trig))
+        from triggerkit.spec import write_trigger
+        y = write_trigger({**trig, "description": "Demo outage feed for the loopback test."}, tmp_path / "live-demo")
         args = ["run", str(y), "--live", "--param", f"port={srv.server_address[1]}", "--db", str(tmp_path / "s.sqlite"), "--now", "2026-12-02T12:00:00Z"]
         assert main(args) == 0
         assert [e["fields"]["summary"] for e in events(capsys)] == ["Big outage"]

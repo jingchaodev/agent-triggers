@@ -72,7 +72,7 @@ class Ctx:
         self.rt = Runtime(workdir / "state.sqlite")
 
     def trigger(self, rel: str, **observe_overrides) -> dict:
-        t = copy.deepcopy(specmod.load_yaml(ROOT / "triggers" / rel))
+        t = copy.deepcopy(specmod.load_trigger(ROOT / "triggers" / rel))
         t.get("polite", {}).pop("min_interval", None)  # the fetcher's own 10 s floor applies; the schedule interval is not under test
         t["observe"].update(observe_overrides)
         return t
@@ -117,12 +117,12 @@ def _atom_entries(text):
 def advisory(ctx: Ctx) -> Result:
     tid, url = "github-advisory-critical-published", "https://github.com/security-advisories.atom"
     r = Result(tid, url)
-    base = ctx.trigger("github/github-advisory-critical-published.yaml")
+    base = ctx.trigger("github/github-advisory-critical-published")
     a = ctx.run(base)
     r.steps.append(f"run 1 (shipped trigger, baseline_first_run=true): items_seen={a.items_seen} emitted={a.emitted} error={a.error}")
     r.expect(a.error is None and a.emitted == 0, "baseline run must succeed and emit nothing")
     ctx.rt.reset_cursor(tid)
-    nb = ctx.trigger("github/github-advisory-critical-published.yaml", baseline_first_run=False)
+    nb = ctx.trigger("github/github-advisory-critical-published", baseline_first_run=False)
     b = ctx.run(nb)
     entries = _atom_entries(ctx.raw(url))
     want = [e for e in entries if re.search(r"Severity: (critical|high)\b", e["content"]) and "CWE-506" not in e["content"] and "] Malware in" not in e["title"]]
@@ -143,7 +143,7 @@ def status(ctx: Ctx) -> Result:
     tid, host = "cloud-status-incident-opened", "www.githubstatus.com"
     url = f"https://{host}/history.rss"
     r = Result(tid, url)
-    trig = ctx.trigger("statuspage/cloud-status-incident-opened.yaml")
+    trig = ctx.trigger("statuspage/cloud-status-incident-opened")
     a = ctx.run_past_waf(trig, r)
     r.expect(a.error is None, f"run 1 failed: {a.error}")
     root = ET.fromstring(ctx.raw(url))
@@ -160,12 +160,12 @@ def status(ctx: Ctx) -> Result:
     r.steps.append(f"run 2 (immediate re-run): emitted={c.emitted}")
     r.expect(c.error is None and c.emitted == 0, "re-run must emit nothing")
     # a second real Statuspage feed with only resolved or completed entries: nothing may fire
-    other = ctx.trigger("statuspage/cloud-status-incident-opened.yaml")
+    other = ctx.trigger("statuspage/cloud-status-incident-opened")
     other["id"] = tid + "@discordstatus"
     d = ctx.run_past_waf(other, r, {"host": "discordstatus.com"})
     r.steps.append(f"second feed https://discordstatus.com/history.rss: items_seen={d.items_seen} matched={d.matched} emitted={d.emitted} error={d.error}")
     r.expect(d.error is None and d.items_seen > 0 and d.matched == d.emitted, "second feed run failed")
-    old = ctx.trigger("statuspage/cloud-status-incident-opened.yaml")
+    old = ctx.trigger("statuspage/cloud-status-incident-opened")
     old["match"] = {"version": 1, "rules": old["match_history"][0]["rules"]}
     ctx.rt.reset_cursor(tid)
     with ctx.rt._connect() as cn:
@@ -179,7 +179,7 @@ def status(ctx: Ctx) -> Result:
 def release(ctx: Ctx) -> Result:
     tid, url = "github-release-published", "https://api.github.com/repos/cli/cli/releases"
     r = Result(tid, url)
-    trig = ctx.trigger("github/github-release-published.yaml")
+    trig = ctx.trigger("github/github-release-published")
     a = ctx.run(trig)
     rows = json.loads(ctx.raw(url))
     stable = [x for x in rows if not x["draft"] and not x["prerelease"]]
@@ -198,7 +198,7 @@ def release(ctx: Ctx) -> Result:
 @check("terms-of-service-changed")
 def terms(ctx: Ctx) -> Result:
     tid = "terms-of-service-changed"
-    trig = ctx.trigger("web/terms-of-service-changed.yaml")
+    trig = ctx.trigger("web/terms-of-service-changed")
     url = trig["observe"]["params"]["terms_url"]
     r = Result(tid, url)
     a = ctx.run(trig)
@@ -229,7 +229,7 @@ def terms(ctx: Ctx) -> Result:
 @check("job-posting-new")
 def jobs(ctx: Ctx) -> Result:
     tid = "job-posting-new"
-    trig = ctx.trigger("web/job-posting-new.yaml")
+    trig = ctx.trigger("web/job-posting-new")
     board = trig["observe"]["params"]["board"]
     url = trig["observe"]["url_template"].format(board=board)
     r = Result(tid, url)

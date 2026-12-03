@@ -1,0 +1,71 @@
+spec_version: 1
+observe:
+  method: email_message
+match:
+  version: 1
+  prefilter:
+    field: from_domain
+    op: regex
+    value: (?i)(^|\.)(ups\.com|fedex\.com|usps\.com|dhl\.com|amazon\.com)$
+  rules:
+    all:
+    - field: subject
+      op: regex
+      value: (?i)(delivery exception|attempt(ed)? (failed|unsuccessful)|delayed|delay|could not be delivered|undeliverable|held at|returned to sender|address (problem|issue))
+    - not:
+        field: subject
+        op: regex
+        value: (?i)^(delivered|out for delivery|shipped|your (package|order) (has )?(shipped|been delivered))
+  extract:
+    tracking:
+      from: body
+      regex: (?i)tracking (?:number|#)?:?\s*([A-Z0-9]{10,26})
+      group: 1
+event:
+  type: shipping.delivery_exception
+  summary: 'Parcel problem ({tracking}): {subject}'
+  fields:
+  - subject
+action:
+  read_only: true
+  max_interruptions_per_day: 10
+schedule:
+  interval: PT30M
+  jitter: 0.2
+  backoff_factor: 2
+  max_interval: PT3H
+health:
+  baseline_match_rate: 0.1
+  min_window_items: 20
+  drift_ratio: 0.3
+  expected_silence: P30D
+samples:
+  public_sender_domains:
+  - ups.com
+  - fedex.com
+  - usps.com
+  - dhl.com
+  - amazon.com
+  items:
+  - file: positive/delivery-exception.eml
+    expect: match
+    provenance: synthetic
+    why: carrier exception notice
+    fields:
+      tracking: EXAMPLE1234567890
+  - file: positive/package-delayed.eml
+    expect: match
+    provenance: synthetic
+    why: retailer delay notice
+  - file: negative/delivered.eml
+    expect: no_match
+    provenance: synthetic
+    why: delivered notice mentioning the word delivery
+  - file: negative/shipped.eml
+    expect: no_match
+    provenance: synthetic
+    why: shipment confirmation
+  - file: negative/free-shipping-promo.eml
+    expect: no_match
+    provenance: synthetic
+    why: promotion from the same retailer domain (near miss)

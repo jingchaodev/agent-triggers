@@ -1,0 +1,44 @@
+spec_version: 1
+observe:
+  method: combination
+  mode: a_and_b
+  a:
+    event_type: travel.flight_changed
+  b:
+    event_type: calendar.event_scheduled
+  correlate:
+    a: departure_date
+    b: date
+  within: P90D
+event:
+  type: travel.flight_change_conflict
+  summary: Flight {a_flight} changed; calendar has "{b_title}" on {correlation}
+action:
+  read_only: true
+  max_interruptions_per_day: 5
+schedule:
+  interval: PT1H
+samples:
+  items:
+  - file: positive/same-date.json
+    expect: match
+    provenance: synthetic
+    why: calendar event on the changed departure date
+    fields:
+      correlation: '2026-12-10'
+      a_flight: UA 1234
+      b_title: Team offsite
+  - file: positive/calendar-added-first.json
+    expect: match
+    provenance: synthetic
+    why: calendar event observed before the flight change (order any)
+    fields:
+      correlation: '2026-12-10'
+  - file: negative/different-date.json
+    expect: no_match
+    provenance: synthetic
+    why: calendar event on another day
+  - file: negative/observed-far-apart.json
+    expect: no_match
+    provenance: synthetic
+    why: same date but observed more than 90 days apart

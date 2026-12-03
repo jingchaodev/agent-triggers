@@ -173,22 +173,22 @@ def test_run_forever_sleeps_until_the_next_due_time_capped_and_stops_on_event(tm
 
 
 def test_load_config_resolves_paths_and_validates(tmp_path):
-    trig = tmp_path / "t.yaml"
-    trig.write_text(yaml.safe_dump({**trigger("a"), "spec_version": 1}))
+    from triggerkit.spec import write_trigger
+    write_trigger({**trigger("a"), "spec_version": 1, "description": "demo"}, tmp_path / "t")
     cfg = tmp_path / "cfg.yaml"
     cfg.write_text(yaml.safe_dump({"db": "state.sqlite", "instances": [
-        {"trigger": "t.yaml", "id": "mine", "params": {"x": "y"}, "source": {"type": "mbox", "path": "box.mbox"}}]}))
+        {"trigger": "t", "id": "mine", "params": {"x": "y"}, "source": {"type": "mbox", "path": "box.mbox"}}]}))
     conf = load_config(cfg)
     assert conf.db == tmp_path / "state.sqlite"
     inst = conf.instances[0]
     assert (inst.id, inst.params, inst.source["path"]) == ("mine", {"x": "y"}, str(tmp_path / "box.mbox"))
-    cfg.write_text(yaml.safe_dump({"instances": [{"trigger": "t.yaml"}]}))
+    cfg.write_text(yaml.safe_dump({"instances": [{"trigger": "t"}]}))
     with pytest.raises(ValueError, match="source"):  # email trigger needs a source
         load_config(cfg)
-    cfg.write_text(yaml.safe_dump({"instances": [{"trigger": "t.yaml", "source": {"type": "carrier-pigeon"}}]}))
+    cfg.write_text(yaml.safe_dump({"instances": [{"trigger": "t", "source": {"type": "carrier-pigeon"}}]}))
     with pytest.raises(ValueError, match="carrier-pigeon"):
         load_config(cfg)
-    cfg.write_text(yaml.safe_dump({"instances": [{"trigger": "t.yaml", "source": {"type": "eml", "path": "x"}}, {"trigger": "t.yaml", "source": {"type": "eml", "path": "x"}}]}))
+    cfg.write_text(yaml.safe_dump({"instances": [{"trigger": "t", "source": {"type": "eml", "path": "x"}}, {"trigger": "t", "source": {"type": "eml", "path": "x"}}]}))
     with pytest.raises(ValueError, match="duplicate"):
         load_config(cfg)
 
@@ -202,7 +202,7 @@ def test_cli_loop_once_runs_every_due_instance_and_prints_events(tmp_path):
                     '<description>&lt;p&gt;&lt;strong&gt;Investigating&lt;/strong&gt; - we are looking&lt;/p&gt;</description></item></channel></rss>')
     cfg = tmp_path / "cfg.yaml"
     cfg.write_text(yaml.safe_dump({"db": "s.sqlite", "instances": [
-        {"trigger": str(REPO / "triggers/statuspage/cloud-status-incident-opened.yaml"), "source": {"type": "file", "path": str(feed)}}]}))
+        {"trigger": str(REPO / "triggers/statuspage/cloud-status-incident-opened"), "source": {"type": "file", "path": str(feed)}}]}))
     out = subprocess.run([sys.executable, "-m", "triggerkit.cli", "run", "--loop", "--once", "--config", str(cfg)],
                          cwd=REPO, env={"PYTHONPATH": str(REPO / "runtime"), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
@@ -213,7 +213,7 @@ def test_cli_loop_once_runs_every_due_instance_and_prints_events(tmp_path):
 def test_cli_loop_stops_gracefully_on_sigterm(tmp_path):
     import signal
     import time
-    beat = REPO / "triggers/derived/backup-success-missing.yaml"
+    beat = REPO / "triggers/derived/backup-success-missing"
     cfg = tmp_path / "cfg.yaml"
     cfg.write_text(yaml.safe_dump({"db": "s.sqlite", "instances": [{"trigger": str(beat)}]}))
     p = subprocess.Popen([sys.executable, "-m", "triggerkit.cli", "run", "--loop", "--config", str(cfg)], cwd=REPO,

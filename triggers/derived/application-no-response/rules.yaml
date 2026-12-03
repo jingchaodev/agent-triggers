@@ -1,0 +1,37 @@
+spec_version: 1
+observe:
+  method: absence
+  anchor_event_type: job.application_submitted
+  expect_event_type: job.response_received
+  correlate_on: company
+  within: P14D
+event:
+  type: job.application_no_response
+  summary: No response from {company} 14 days after applying
+action:
+  read_only: true
+  max_interruptions_per_day: 5
+schedule:
+  interval: PT6H
+samples:
+  items:
+  - file: positive/no-reply-after-15-days.json
+    expect: match
+    provenance: synthetic
+    why: applied 15 days ago, no reply
+    fields:
+      company: Example Robotics
+  - file: positive/other-company-replied.json
+    expect: match
+    provenance: synthetic
+    why: a reply from a DIFFERENT company must not cancel it
+    fields:
+      company: Example Robotics
+  - file: negative/reply-on-day-5.json
+    expect: no_match
+    provenance: synthetic
+    why: company replied
+  - file: negative/inside-window.json
+    expect: no_match
+    provenance: synthetic
+    why: only 10 days elapsed
