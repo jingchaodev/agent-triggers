@@ -8,7 +8,7 @@ A proactive agent needs to be woken by things that happen in the world: a recrui
 
 ## Solution
 
-A public collection of declarative Triggers, one file each, grouped by Source, each shipped with Positive and Negative Samples and Verification metadata, plus a JSON Schema, a sample tester that runs in CI, a drift checker, and a thin reference runtime that proves the format by running an email Trigger end to end over local files. Any agent runtime can adopt Triggers and bind them to its own skills. The format has a built-in model of Drift, Rule Versions and Repair so Triggers can be kept alive by a human or by an LLM under Backtest.
+A public collection of declarative Triggers, one folder each (SPEC.md, ADR 0009), grouped by Source, each shipped with Positive and Negative Samples and Verification metadata, plus a JSON Schema, a sample tester that runs in CI, a drift checker, and a thin reference runtime that proves the format by running an email Trigger end to end over local files. Any agent runtime can adopt Triggers and bind them to its own skills. The format has a built-in model of Drift, Rule Versions and Repair so Triggers can be kept alive by a human or by an LLM under Backtest.
 
 ## User Stories
 

@@ -1,17 +1,17 @@
-# Trigger format (spec_version 1)
+# Trigger format reference (spec_version 1)
 
-A Trigger is one YAML file validated by [`trigger.schema.json`](trigger.schema.json) plus the extra checks the sample tester adds (listed at the end). Vocabulary: [GLOSSARY.md](../GLOSSARY.md). Decisions: [docs/adr](../docs/adr).
+The short, normative version is [SPEC.md](../SPEC.md). This page is the detailed reference for `rules.yaml`. Schemas: [`trigger.schema.json`](trigger.schema.json) (TRIGGER.md frontmatter), [`rules.schema.json`](rules.schema.json) (rules.yaml), [`verification.schema.json`](verification.schema.json) (VERIFICATION.md frontmatter). Vocabulary: [GLOSSARY.md](../GLOSSARY.md). Decisions: [docs/adr](../docs/adr).
 
-Layout: `triggers/<source>/<id>.yaml`, Samples in `triggers/<source>/<id>.samples/{positive,negative}/`. `<id>` is kebab-case and equals the `id` field. `<source>` is `email`, `github`, `statuspage`, `web` or `derived`, and equals the `source` field.
+Layout in this collection: `triggers/<source>/<name>/` holding `TRIGGER.md`, `rules.yaml`, `samples/{positive,negative}/` and, for anything not `draft`, `VERIFICATION.md`.
 
-## Anatomy
+## The compiled trigger
+
+Consumers usually merge the files into one object. The reference loader (`triggerkit.spec.load_trigger`) produces: `id` (= `name`), `title` (the body's first `# ` heading), `description`, `source`, `tags`, everything in `rules.yaml`, `action` (`kind: skill` and `skill` when TRIGGER.md names `action.skill`, else `kind: notify`, merged with `rules.yaml` `action`), and `verification` (`status` from TRIGGER.md, `last_verified` / `verifier` / `evidence` from VERIFICATION.md, `known_failures` from the bullets under `## Known failures`).
+
+## rules.yaml anatomy
 
 ```yaml
-spec_version: 1
-id: recruiter-interview-invite
-title: ...
-description: ...
-source: email                      # family; also the directory
+spec_version: 1                    # optional
 observe: {method: email_message}   # exactly one Observation Method (ADR 0005)
 match:                             # Match Rules, versioned
   version: 1
@@ -20,13 +20,12 @@ match:                             # Match Rules, versioned
   extract: {name: {from: field, regex: '...', group: 1, required: false}}
 match_history: [...]               # retired Rule Versions, newest first, with reason
 event: {type: recruiting.interview_invite, summary: 'text {extracted_or_item_field}', fields: [subject]}
-action: {kind: notify | skill, skill: name, prompt: '...', read_only: true, max_interruptions_per_day: 8}
+action: {prompt: '...', read_only: true, max_interruptions_per_day: 8}   # the skill itself is named in TRIGGER.md
 schedule: {interval: PT5M, jitter: 0.2, backoff_factor: 2, max_interval: PT1H}
 polite: {min_interval: PT1M}       # web Sources: floor for any polling (the reference fetcher also enforces its own per-host spacing)
 health: {baseline_match_rate: 0.3, min_window_items: 8, drift_ratio: 0.4, confirm_windows: 2, max_attempts: 3, expected_silence: P14D}
 llm_gate: {classify: '...'}        # optional, for Consumers; not executed by the reference runtime
 samples: {public_sender_domains: [...], items: [{file, expect, provenance, why, fields, expect_by_version}]}
-verification: {status: draft|verified|stale|broken, last_verified, verifier, evidence: [...], known_failures: [...]}
 ```
 
 ### Observation Methods and the Fallback Ladder
@@ -57,24 +56,24 @@ Every firing becomes `{source, account, type, id, time, fields, raw_ref}`. `id` 
 
 ### Samples
 
-Each `samples.items[]` entry names one file under the Trigger's `.samples/` directory:
+Each `samples.items[]` entry names one file under the Trigger's `samples/` directory (`positive/...` for `expect: match`, `negative/...` for `expect: no_match`):
 
 - `expect`: `match` or `no_match` for the current Rule Version. `fields` lists extracted values a match must produce.
 - `provenance`: `public`, `synthetic` or `sanitised`. Never raw private data.
 - `why`: one line. For negatives, prefer near misses from the same Source.
 - `expect_by_version`: `{"1": no_match, "2": match}`, what an older Rule Version did with this Sample. This documents Drift and is what a Backtest replays.
 - Feed Samples are whole RSS/Atom files; a Sample matches when any entry matches.
-- `list_diff` and `content_hash` Samples are `.snap` files: a `--- previous ---` section and a `--- current ---` section, each a page body. The tester feeds both through the real adapter (baseline from `previous`, then diff against `current`); the Sample matches when the resulting Item(s) match. (Not `.yaml`, so the tester never mistakes a Sample for a Trigger.)
+- `list_diff` and `content_hash` Samples are `.snap` files: a `--- previous ---` section and a `--- current ---` section, each a page body. The tester feeds both through the real adapter (baseline from `previous`, then diff against `current`); the Sample matches when the resulting Item(s) match.
 - Absence and combination Samples are JSON timelines `{now, since?, events: [...]}`; `since` is the Trigger's start time for heartbeat absence. A `match` means the trigger fires. `fields` may name any field of the fired Event.
 - For non-derived Triggers `fields` names an extracted field or, failing that, an Item field.
 
 ### Verification
 
-`status: verified` requires `evidence` to include `live_observed`, plus `last_verified` and `verifier`. Samples alone support only `draft`. `known_failures` is mandatory (it may be empty) and is where a Trigger states honestly what it will miss.
+`status` lives in TRIGGER.md (default `draft`). Anything else needs VERIFICATION.md; `verified` requires `evidence` to include `live_observed`, plus `last_verified` and `verifier`. Samples alone support only `draft`. Every trigger states honestly what it will miss under `## Known failures`.
 
-## Extra checks beyond the JSON Schema (sample tester)
+## Checks
 
-id equals the file name; directory equals `source`; every listed Sample exists and every file in `.samples/` is listed; at least one positive and one negative; regexes compile (including `item_regex`, `region_regex`, `ignore`, `number.regex`, and `id_group` must be a named group of `item_regex`); verification honesty rule above; the privacy lint (only reserved example domains, or domains the Trigger lists in `samples.public_sender_domains`, may appear as email addresses in any Sample); `expect_by_version` claims are executed against the retained Rule Versions.
+`python -m tools.validate` applies the SPEC.md validation rules (schemas, name = folder, body sections, regexes compile including `item_regex`, `region_regex`, `ignore`, `number.regex`, `id_group` is a named group of `item_regex`, samples index, derived/source and skill/prompt consistency, verification record) plus the collection conventions (parent directory = `source`, unique names). `python -m tools.sample_tester` runs the same validation and then the samples: the privacy lint (only reserved example domains, or domains listed in `samples.public_sender_domains`, may appear as email addresses), every sample behaves as declared, and `expect_by_version` claims are executed against the retained Rule Versions.
 
 ## Versioning
 

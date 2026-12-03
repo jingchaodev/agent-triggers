@@ -21,7 +21,7 @@ Everything (fetch, parse, prefilter, match, extract, dedupe, build Event, write,
 - Flexible, but every stage is a seam with exactly one adapter today. "One adapter = hypothetical seam." Large interface, thin implementation: a shallow module. Rejected.
 
 ### Design C: optimise the common caller (CLI-shaped)
-`triggerkit run triggers/email/x.yaml --source ./mailbox --db state.sqlite` and nothing importable.
+`triggerkit run triggers/email/x --source ./mailbox --db state.sqlite` and nothing importable.
 - Trivial default case, but untestable at a seam without subprocesses, and a Consumer cannot embed it.
 
 ### Recommendation: A, with a pure core exposed beside it (hybrid A + C)

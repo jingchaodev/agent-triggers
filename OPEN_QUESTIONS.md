@@ -6,7 +6,7 @@ This document records decisions already taken for the public collection, and the
 
 1. **Standalone collection.** The spec, Triggers and Samples live in their own repository. Any agent runtime is a Consumer that binds Triggers to its own skills. This collection is not part of a particular agent codebase. (ADR 0004, accepted.)
 
-2. **Public, open source.** The repository is public. Code, schema and documentation are licensed under Apache-2.0; sample data under `triggers/**/*.samples/` is dedicated to the public domain under CC0 1.0. (See `LICENSE` and `LICENSE-SAMPLES`.)
+2. **Public, open source.** The repository is public. Code, schema and documentation are licensed under Apache-2.0; sample data under `triggers/**/samples/` is dedicated to the public domain under CC0 1.0. (See `LICENSE` and `LICENSE-SAMPLES`.)
 
 3. **Samples are never private data.** Only public, synthetic or (in a private, gitignored overlay that is never published) sanitised Items may be used as Samples. A Sample in this repository must not contain a real personal inbox message. The sample tester rejects email addresses outside reserved example domains unless the Trigger lists a public sender domain. (ADR 0002.)
 

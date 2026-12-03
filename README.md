@@ -4,9 +4,9 @@
 
 Proactive agents need to be woken by things that happen in the world: a recruiter writes, a payment fails, a parcel is delayed, a cloud provider reports an incident, an expected shipment never ships. Most of those sources have no event API, so every agent author hand-writes the same fragile glue ("poll Gmail, check the subject looks like X") and never tests it. When a sender changes its subject line, the glue silently stops matching and nobody notices.
 
-This project is an open collection of **triggers**: small declarative YAML recipes that say how to observe a source, which observations count, and what event to emit. A trigger is not code. It is an observation method (email, RSS/Atom feed, JSON list, list-page id diff, page content hash, or an absence or combination over other events), a versioned set of match rules, an action binding (notify, or run a named skill: skills are the "how", triggers are the "when"), and verification metadata. Every trigger ships with positive samples it must fire on and negative near-misses it must not, so a bad rule cannot merge and a format change becomes a recorded rule version instead of silent blindness.
+This project is an open collection of **triggers**, packaged like Agent Skills: one folder per trigger with a `TRIGGER.md` (a `name`, a `description` of when it fires and who it is useful for, the `source`, then plain-language prose), a `rules.yaml` with the executable rule, positive and negative `samples/`, and a `VERIFICATION.md` when it has been checked against the real source. The format is one page: [SPEC.md](SPEC.md). A trigger is not code. It is an observation method (email, RSS/Atom feed, JSON list, list-page id diff, page content hash, or an absence or combination over other events), a versioned set of match rules, an action binding (notify, or run a named skill: skills are the "how", triggers are the "when"), and verification metadata. Every trigger ships with positive samples it must fire on and negative near-misses it must not, so a bad rule cannot merge and a format change becomes a recorded rule version instead of silent blindness.
 
-The repo also holds a JSON Schema, a sample tester, a drift checker, and a deliberately thin Python + SQLite reference runtime that runs triggers end to end over local input (a folder of `.eml` files, an `.mbox`, a saved feed or page), over the live web through a polite HTTP fetcher, or over your own Gmail through the read-only API: it parses, dedupes on (trigger, source, id), emits events and an outbox row, and advances a cursor in one transaction. A small scheduler polls every configured trigger on its own interval. Self-healing (regenerate a rule from unmatched mail, backtest it, swap it in, keep the old one for rollback) is specified and partly implemented (drift detection and the health state machine); the LLM repair step is a stub. Five triggers have been run against real public sources and are marked `verified` (see [docs/verification/2026-12-02.md](docs/verification/2026-12-02.md) for exactly what was observed and what was simulated); the email triggers stay `draft` because there is no public live source for a mailbox.
+The repo also holds JSON Schemas, a `validate` command, a sample tester, a drift checker, and a deliberately thin Python + SQLite reference runtime that runs triggers end to end over local input (a folder of `.eml` files, an `.mbox`, a saved feed or page), over the live web through a polite HTTP fetcher, or over your own Gmail through the read-only API: it parses, dedupes on (trigger, source, id), emits events and an outbox row, and advances a cursor in one transaction. A small scheduler polls every configured trigger on its own interval. Self-healing (regenerate a rule from unmatched mail, backtest it, swap it in, keep the old one for rollback) is specified and partly implemented (drift detection and the health state machine); the LLM repair step is a stub. Five triggers have been run against real public sources and are marked `verified` (see [docs/verification/2026-12-02.md](docs/verification/2026-12-02.md) for exactly what was observed and what was simulated); the email triggers stay `draft` because there is no public live source for a mailbox.
 
 **Status: open-source draft v0.3.** The collection holds 18 triggers (email, GitHub, status feed, web page, and derived absence and combination triggers): 5 `verified` against live public sources, 13 `draft`. Live fetching, the scheduler, and a Gmail adapter exist; the Gmail adapter has only been tested against a fake of the Gmail REST API, never against a real mailbox. The LLM repair step, outbox delivery sinks, IMAP and a browser method are not implemented. Contributions are welcome. Settled design decisions and remaining questions are in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md).
 
@@ -15,31 +15,32 @@ The repo also holds a JSON Schema, a sample tester, a drift checker, and a delib
 
 This collection is runtime-agnostic. Any agent or scheduler can consume it without adopting the reference runtime:
 
-1. Load a file under `triggers/<source>/<name>.yaml`, validated against [`spec/trigger.schema.json`](spec/trigger.schema.json).
+1. List triggers by reading only the frontmatter of each `triggers/<source>/<name>/TRIGGER.md` (`name`, `description`, `source`, optional `action.skill` and `status`). Load `rules.yaml` only for the triggers you enable. The format is [SPEC.md](SPEC.md); `python -m tools.validate <folder>` checks a folder.
 2. Observe the source with the declared `observe.method`, or with your own adapter that yields the same Item shape.
 3. Evaluate the trigger's `match` rules (and optional `llm_gate`) against each Item, then emit the unified Event envelope `{source, account, type, id, time, fields, raw_ref}`.
-4. Honour the bound `action`: notify a human, or run a named skill in your agent. Actions in this collection are read-only: they must not send mail, click links, or modify the source.
+4. Honour the action: run the skill named in `action.skill`, or notify a human when there is none. Actions in this collection are read-only: they must not send mail, click links, or modify the source.
 
-The Python package under `runtime/triggerkit/` is a thin proof of the format and a starting point, not a required dependency. See [spec/README.md](spec/README.md) for the format and [CONTRIBUTING.md](CONTRIBUTING.md) to add a trigger.
+The Python package under `runtime/triggerkit/` is a thin proof of the format and a starting point, not a required dependency. See [SPEC.md](SPEC.md) for the format, [spec/README.md](spec/README.md) for the `rules.yaml` reference, and [CONTRIBUTING.md](CONTRIBUTING.md) to add a trigger.
 
 ## Licence
 
-Code, schema, and documentation are licensed under [Apache-2.0](LICENSE). Sample data under `triggers/**/*.samples/` is dedicated to the public domain under [CC0 1.0](LICENSE-SAMPLES).
+Code, schema, and documentation are licensed under [Apache-2.0](LICENSE). Sample data under `triggers/**/samples/` is dedicated to the public domain under [CC0 1.0](LICENSE-SAMPLES).
 
 ## Run it
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest                        # unit and integration tests
+.venv/bin/python -m tools.validate triggers       # check every trigger folder against SPEC.md
 .venv/bin/python -m tools.sample_tester triggers  # validate every trigger and run its samples
-.venv/bin/python -m tools.drift_check triggers/email/recruiter-interview-invite.yaml \
-    triggers/email/recruiter-interview-invite.samples --now 2026-12-02T12:00:00Z
-PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli run triggers/email/billing-payment-failed.yaml \
-    triggers/email/billing-payment-failed.samples --db /tmp/state.sqlite
+.venv/bin/python -m tools.drift_check triggers/email/recruiter-interview-invite \
+    triggers/email/recruiter-interview-invite/samples --now 2026-12-02T12:00:00Z
+PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli run triggers/email/billing-payment-failed \
+    triggers/email/billing-payment-failed/samples --db /tmp/state.sqlite
 # feeds and saved pages: pass a file; derived triggers read Events already in the database
-PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli run triggers/github/github-advisory-critical-published.yaml \
+PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli run triggers/github/github-advisory-critical-published \
     saved-feed.atom --db /tmp/state.sqlite --no-baseline
-PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli derive triggers/derived/backup-success-missing.yaml --db /tmp/state.sqlite
+PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli derive triggers/derived/backup-success-missing --db /tmp/state.sqlite
 ```
 
 ## Live web sources
@@ -47,7 +48,7 @@ PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli derive triggers/derived/ba
 `run --live` fetches the trigger's `observe.url_template` (fill `{placeholders}` with `--param key=value`; the shipped triggers default to the public instance they were verified on) and runs it once:
 
 ```bash
-PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli run triggers/github/github-release-published.yaml \
+PYTHONPATH=runtime .venv/bin/python -m triggerkit.cli run triggers/github/github-release-published \
     --live --param owner=cli --param repo=cli --db /tmp/state.sqlite
 ```
 
@@ -59,13 +60,13 @@ All web access goes through one polite fetcher (`runtime/triggerkit/http.py`): a
 # config.yaml  (relative paths resolve against this file)
 db: state.sqlite
 instances:
-  - trigger: triggers/github/github-advisory-critical-published.yaml     # web triggers poll live
-  - trigger: triggers/github/github-release-published.yaml
+  - trigger: triggers/github/github-advisory-critical-published     # web triggers poll live
+  - trigger: triggers/github/github-release-published
     id: release-cli
     params: {owner: cli, repo: cli}                                     # one trigger, several instances
-  - trigger: triggers/email/billing-payment-failed.yaml                 # email triggers need a source
+  - trigger: triggers/email/billing-payment-failed                 # email triggers need a source
     source: {type: gmail, query: "category:updates", initial_after: P2D}
-  - trigger: triggers/derived/backup-success-missing.yaml               # derived triggers run after the sources
+  - trigger: triggers/derived/backup-success-missing               # derived triggers run after the sources
 ```
 
 ```bash
@@ -98,10 +99,11 @@ Things to know: an app left in the *Testing* publishing status gets refresh toke
 
 | Path | What |
 |---|---|
-| `spec/` | JSON Schema and the format reference (`spec/README.md`) |
-| `triggers/<source>/` | the collection: `<id>.yaml` plus `<id>.samples/` |
+| `spec/` | JSON Schemas (frontmatter, rules, verification) and the `rules.yaml` reference (`spec/README.md`) |
+| `SPEC.md` | the trigger format on one page |
+| `triggers/<source>/<name>/` | the collection: `TRIGGER.md`, `rules.yaml`, `samples/`, `VERIFICATION.md` |
 | `runtime/triggerkit/` | reference runtime and pure modules (match, sources, absence, combination, health, schedule) |
-| `tools/` | `sample_tester`, `drift_check`, `live_verify` (live checks on public sources; not run in CI) |
+| `tools/` | `validate`, `sample_tester`, `drift_check`, `live_verify` (live checks on public sources; not run in CI) |
 | `docs/verification/` | what each live check observed, and what was simulated |
 | `tests/` | pytest, written test-first |
 | `GLOSSARY.md`, `docs/adr/` | domain language and decisions |

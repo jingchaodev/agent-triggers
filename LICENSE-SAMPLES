@@ -1,6 +1,6 @@
 Sample data licence (CC0 1.0)
 
-All files under triggers/**/*.samples/, and any other sample Items shipped
+All files under triggers/**/samples/, and any other sample Items shipped
 in this repository, are dedicated to the public domain under CC0 1.0 Universal:
 
     https://creativecommons.org/publicdomain/zero/1.0/
